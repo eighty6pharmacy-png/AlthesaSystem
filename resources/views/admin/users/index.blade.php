@@ -1338,8 +1338,8 @@
             Object.assign(payload, buildGuardSchedulePayload('add'));
         }
         
-        // Generate a secure temporary password
-        const tempPassword = 'Alth' + Math.random().toString(36).slice(-6).toUpperCase() + '!';
+        // Generate a numeric-only 6-digit temporary password
+        const tempPassword = String(Math.floor(100000 + Math.random() * 900000));
         payload.password = tempPassword;
         
         try {

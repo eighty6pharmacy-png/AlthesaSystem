@@ -27,6 +27,6 @@ class AnnouncementRecipient extends Model
 
     public function resident(): BelongsTo
     {
-        return $this->belongsTo(Resident::class, 'resident_id', 'user_id');
+        return $this->belongsTo(User::class, 'resident_id');
     }
 }

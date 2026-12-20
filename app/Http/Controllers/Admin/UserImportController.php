@@ -262,7 +262,7 @@ class UserImportController extends Controller
                 return ['error' => null, 'created' => false, 'updated' => true];
             }
 
-            $password = 'Alth'.strtoupper(Str::random(6)).'!';
+            $password = (string) random_int(100000, 999999);
 
             $user = User::create([
                 'first_name' => $firstName,
@@ -360,7 +360,7 @@ class UserImportController extends Controller
 
         $plainPassword = null;
         if ($setPassword) {
-            $plainPassword = 'Alth'.strtoupper(Str::random(6)).'!';
+            $plainPassword = (string) random_int(100000, 999999);
             $user->password = Hash::make($plainPassword);
             $user->must_change_password = true;
         }

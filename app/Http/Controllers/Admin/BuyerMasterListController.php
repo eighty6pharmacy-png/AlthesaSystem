@@ -454,7 +454,7 @@ class BuyerMasterListController extends Controller
             $email = str_replace(' ', '', $email);
         }
         
-        $password = \Illuminate\Support\Str::random(8); // Random secure password
+        $password = (string) random_int(100000, 999999); // Numeric-only 6-digit temporary password
         
         $user = $buyer->user;
         if (! $user) {

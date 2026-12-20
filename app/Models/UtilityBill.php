@@ -50,6 +50,11 @@ class UtilityBill extends Model
         return $this->belongsTo(User::class, 'resident_id');
     }
 
+    public function resident(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'resident_id');
+    }
+
     public function lot(): BelongsTo
     {
         return $this->belongsTo(Lot::class);

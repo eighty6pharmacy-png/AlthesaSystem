@@ -1100,6 +1100,7 @@ if (!function_exists('getUsers')) {
             if (\Illuminate\Support\Facades\Schema::hasTable('users') && \App\Models\User::count() > 0) {
                 return \App\Models\User::with(['lots'])->get()->map(function ($u) {
                     $role = $u->role ?: 'Resident';
+                    $lot = $u->lots->first();
                     $meta = 'N/A';
                     if ($role === 'Resident' && $u->lots->count() > 0) {
                         $meta = $u->lots->map(fn($l) => 'Block ' . $l->block . ', Lot ' . $l->lot_number)->implode(' | ');

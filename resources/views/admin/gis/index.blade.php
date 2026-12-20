@@ -572,12 +572,12 @@
 
                 housesGeoJson = houses;
 
-                // Amenities Layer (exclude background polygon so the base map renders cleanly)
+                // Amenities Layer (exclude background/grass polygons so the base map and roads render cleanly)
                 if (amenities) {
                     L.geoJSON(amenities, {
                         filter: (feature) => {
                             const name = (feature.properties['Building name'] || feature.properties.name || feature.properties.NAME || '').toLowerCase();
-                            return !name.includes('background') && !name.includes('bachground');
+                            return !name.includes('background') && !name.includes('bachground') && !name.includes('grass');
                         },
                         style: (feature) => {
                             const name = feature.properties['Building name'] || feature.properties.name || feature.properties.NAME || 'Unknown';
@@ -585,16 +585,12 @@
                             if (name.toLowerCase().includes('guard')) fillColor = '#e11d48';
                             else if (name.toLowerCase().includes('open')) fillColor = '#eae0d5';
                             else if (name.toLowerCase().includes('basketball')) fillColor = '#d97706';
-                            else if (name.toLowerCase().includes('grass')) fillColor = '#a7f3d0';
-
-                            const isGrass = name.toLowerCase().includes('grass');
-                            const showBg = !calib || calib.showBgFill !== false;
 
                             return {
                                 color: '#cbd5e1',
-                                weight: isGrass ? (showBg ? 0.5 : 0) : 1,
+                                weight: 1,
                                 fillColor: fillColor,
-                                fillOpacity: isGrass ? (showBg ? 1 : 0) : 1
+                                fillOpacity: 1
                             };
                         }
                     }).addTo(map);
