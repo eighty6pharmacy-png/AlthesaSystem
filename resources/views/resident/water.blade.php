@@ -98,10 +98,12 @@
         </div>
         <div class="bt-res-actions-col">
             @if(!empty($waterBill['db_id']) && $waterRemaining > 0 && in_array($waterBill['status'], ['unpaid', 'partially_paid', 'overdue']))
-                <button onclick="payBill('{{ $waterBill['db_id'] }}')" id="payBtn" class="btn btn-primary" style="padding: 14px 24px; font-weight: 700; background: #0057B8; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
-                    {{ $waterIsPartial ? 'Pay Remaining Balance (₱'.number_format($waterRemaining, 2).')' : 'Pay Online (GCash, Maya, Card)' }}
-                </button>
+                @if(config('services.paymongo.online_payment_enabled', false))
+                    <button onclick="payBill('{{ $waterBill['db_id'] }}')" id="payBtn" class="btn btn-primary" style="padding: 14px 24px; font-weight: 700; background: #0057B8; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                        {{ $waterIsPartial ? 'Pay Remaining Balance (₱'.number_format($waterRemaining, 2).')' : 'Pay Online (GCash, Maya, Card)' }}
+                    </button>
+                @endif
                 @if($waterLatestBt && $waterLatestBt->status === 'pending')
                     <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 14px; text-align: right; max-width: 320px;">
                         <div style="font-size: 11px; font-weight: 800; color: #b45309; text-transform: uppercase;">Bank Transfer Pending Verification</div>

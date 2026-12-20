@@ -42,6 +42,7 @@ class User extends Authenticatable
         'last_name',
         'email',
         'contact_number',
+        'profile_photo_path',
         'password',
         'must_change_password',
         'status',
@@ -98,6 +99,27 @@ class User extends Authenticatable
             $this->attributes['middle_name'] ?? null,
             $this->attributes['last_name'] ?? null,
         ], fn ($part) => $part !== null && $part !== '')));
+    }
+
+    public function profilePhotoUrl(): ?string
+    {
+        if (! $this->profile_photo_path) {
+            return null;
+        }
+
+        return asset('storage/' . ltrim($this->profile_photo_path, '/'));
+    }
+
+    public function initials(): string
+    {
+        $parts = preg_split('/\s+/', trim($this->name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($parts === []) {
+            return 'AU';
+        }
+        $first = mb_substr($parts[0], 0, 1);
+        $last = count($parts) > 1 ? mb_substr($parts[count($parts) - 1], 0, 1) : '';
+
+        return mb_strtoupper($first . $last);
     }
 
     public function setNameAttribute(?string $value): void

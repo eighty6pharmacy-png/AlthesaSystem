@@ -5,11 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Resident Portal — Althesa</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/admin.css') }}">
+    @include('partials.favicon')
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v={{ filemtime(public_path('css/admin.css')) }}">
     <script src="{{ asset('js/subdivision-store.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="{{ asset('css/views/layout-resident.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/views/layout-resident.css') }}?v={{ filemtime(public_path('css/views/layout-resident.css')) }}">
     @include('partials.onesignal-init')
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
@@ -132,6 +133,12 @@
                         No Assigned Lot
                     </div>
                 @endif
+
+                <!-- Quick Mobile Logout Button -->
+                <button type="button" class="mobile-logout-btn" onclick="openLogoutModal()" aria-label="Logout" title="Logout">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                    <span class="mobile-logout-label">Logout</span>
+                </button>
             </div>
         </header>
 
@@ -146,7 +153,7 @@
         const sidebar = document.getElementById('mainSidebar');
         const overlay = document.getElementById('sidebarOverlay');
         sidebar.classList.toggle('open');
-        overlay.classList.toggle('active');
+        overlay.classList.toggle('show');
     }
 
     function downloadHistoryItem(ref, type, period, amount, date) {

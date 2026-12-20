@@ -282,6 +282,13 @@ Route::post('/reset-password', function (\Illuminate\Http\Request $request) {
 Route::prefix('resident')->middleware(['auth', 'web', 'role:Resident', 'sync_paymongo'])->group(function () {
 
     Route::post('/api/billing/pay', function (\Illuminate\Http\Request $request) {
+        if (!config('services.paymongo.online_payment_enabled', false)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Online payment is currently disabled. Please use Bank Transfer instead.',
+            ], 403);
+        }
+
         $billId = $request->input('bill_id');
         $bill = \App\Models\UtilityBill::whereKey($billId)
             ->where('resident_id', \Illuminate\Support\Facades\Auth::id())
@@ -836,6 +843,146 @@ Route::get('/api/lots', [\App\Http\Controllers\GisController::class, 'getLotsDat
 
 // Admin Routes
 Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
+    Route::get('/profile', function () {
+        return view('admin.profile');
+    })->name('admin.profile');
+
+    Route::put('/profile', function (\Illuminate\Http\Request $request) {
+        $user = \Illuminate\Support\Facades\Auth::user();
+
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'first_name' => ['required', 'string', 'max:100'],
+            'middle_name' => ['nullable', 'string', 'max:100'],
+            'last_name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:255', \Illuminate\Validation\Rule::unique('users', 'email')->ignore($user->id)],
+            'contact_number' => ['nullable', 'string', 'max:30'],
+        ], [
+            'first_name.required' => 'Please enter your first name.',
+            'last_name.required' => 'Please enter your last name.',
+            'email.required' => 'Please enter your email address.',
+            'email.email' => 'Please enter a valid email address.',
+            'email.unique' => 'This email address is already in use by another account.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $data = $validator->validated();
+        $user->update([
+            'first_name' => trim($data['first_name']),
+            'middle_name' => isset($data['middle_name']) && trim($data['middle_name']) !== '' ? trim($data['middle_name']) : null,
+            'last_name' => trim($data['last_name']),
+            'email' => strtolower(trim($data['email'])),
+            'contact_number' => isset($data['contact_number']) && trim($data['contact_number']) !== '' ? trim($data['contact_number']) : null,
+        ]);
+
+        $user->refresh();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Personal information updated successfully.',
+            'user' => [
+                'name' => $user->name,
+                'first_name' => $user->first_name,
+                'middle_name' => $user->middle_name,
+                'last_name' => $user->last_name,
+                'email' => $user->email,
+                'contact_number' => $user->contact_number,
+                'initials' => $user->initials(),
+                'has_photo' => (bool) $user->profile_photo_path,
+            ],
+        ]);
+    })->name('admin.profile.update');
+
+    Route::post('/profile/photo', function (\Illuminate\Http\Request $request) {
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'photo' => ['required', 'image', 'mimes:jpeg,png,jpg,webp', 'max:10240'],
+        ], [
+            'photo.required' => 'Please select an image to upload.',
+            'photo.image' => 'The uploaded file must be a valid image.',
+            'photo.mimes' => 'Please upload a JPG, PNG, or WebP image.',
+            'photo.max' => 'Profile image must be 10 MB or smaller.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $user = \Illuminate\Support\Facades\Auth::user();
+        $oldPath = $user->profile_photo_path;
+
+        $storedPath = $request->file('photo')->store('profile-photos', 'public');
+        $user->update(['profile_photo_path' => $storedPath]);
+
+        if ($oldPath && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldPath)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($oldPath);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Profile photo updated successfully.',
+            'photo_url' => asset('storage/' . $storedPath) . '?v=' . time(),
+        ]);
+    })->name('admin.profile.photo.update');
+
+    Route::delete('/profile/photo', function () {
+        $user = \Illuminate\Support\Facades\Auth::user();
+        $oldPath = $user->profile_photo_path;
+
+        if ($oldPath && \Illuminate\Support\Facades\Storage::disk('public')->exists($oldPath)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($oldPath);
+        }
+
+        $user->update(['profile_photo_path' => null]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Profile photo removed.',
+            'initials' => $user->initials(),
+        ]);
+    })->name('admin.profile.photo.destroy');
+
+    Route::put('/profile/password', function (\Illuminate\Http\Request $request) {
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'different:current_password'],
+        ], [
+            'current_password.required' => 'Please enter your current password.',
+            'current_password.current_password' => 'Your current password is incorrect. Please check and try again.',
+            'password.required' => 'Please enter a new password.',
+            'password.min' => 'New password must be at least 8 characters long.',
+            'password.confirmed' => 'Confirm New Password does not match your new password.',
+            'password.different' => 'New password must be different from your current password.',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        \Illuminate\Support\Facades\Auth::user()->update([
+            'password' => \Illuminate\Support\Facades\Hash::make($request->password),
+            'must_change_password' => false,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password updated successfully.',
+        ]);
+    })->name('admin.profile.password');
+
     Route::get('/dashboard', function () {
         // 1. Open Incidents
         $openIncidentsCount = 0;

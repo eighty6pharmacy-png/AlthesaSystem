@@ -150,9 +150,11 @@
 
                     @if($dp->balance > 0)
                     <div style="margin-top: 20px; display: flex; flex-direction: column; gap: 10px;">
+                        @if(config('services.paymongo.online_payment_enabled', false))
                         <button id="payDpBtn_{{ $dp->id }}" class="btn btn-primary" style="width: 100%; padding: 14px; font-weight: 700; background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%); cursor: pointer; border: none; border-radius: 12px; color: #fff; font-size: 14px; box-shadow: 0 4px 12px rgba(37,99,235,0.25); transition: transform 0.15s, opacity 0.15s;" onmouseover="this.style.opacity='0.94'" onmouseout="this.style.opacity='1'" onclick="payDownpayment('{{ $dp->id }}')">
                             Pay ₱{{ number_format($payNow, 2) }} Online
                         </button>
+                        @endif
                         @if($dpLatestBt && $dpLatestBt->status === 'pending')
                             <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 12px 14px;">
                                 <div style="font-size: 11px; font-weight: 800; color: #b45309; text-transform: uppercase;">Bank Transfer Pending Verification</div>
@@ -296,7 +298,7 @@
                         </div>
                     </div>
 
-                    @if($financing->balance > 0)
+                    @if(config('services.paymongo.online_payment_enabled', false) && $financing->balance > 0)
                         <div style="margin-top: 24px;">
                             <button id="payFinBtn_{{ $financing->id }}" class="btn btn-primary" style="width: 100%; padding: 14px; font-weight: 700; background: #10b981; cursor: pointer; border: none; border-radius: 8px; color: #fff; text-transform: uppercase; font-size: 14px; transition: opacity 0.2s;" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'" onclick="payFinancing('{{ $financing->id }}')">
                                 💳 Pay Shortfall Online

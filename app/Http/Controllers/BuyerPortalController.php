@@ -150,6 +150,13 @@ class BuyerPortalController extends Controller
 
     public function payDownpayment(Request $request)
     {
+        if (!config('services.paymongo.online_payment_enabled', false)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Online payment is currently disabled. Please use Bank Transfer instead.',
+            ], 403);
+        }
+
         $dp = Downpayment::find($request->input('dp_id'));
         if (!$dp) return response()->json(['success' => false, 'message' => 'Downpayment not found.'], 404);
 
@@ -185,6 +192,13 @@ class BuyerPortalController extends Controller
 
     public function payFinancing(Request $request)
     {
+        if (!config('services.paymongo.online_payment_enabled', false)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Online payment is currently disabled. Please contact the subdivision office for payment options.',
+            ], 403);
+        }
+
         $fin = FinancingRecord::find($request->input('fin_id'));
         if (!$fin) return response()->json(['success' => false, 'message' => 'Financing record not found.'], 404);
 
@@ -324,6 +338,13 @@ class BuyerPortalController extends Controller
 
     private function createCheckoutSession($lineItems, $reference, $description, $record = null)
     {
+        if (!config('services.paymongo.online_payment_enabled', false)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Online payment is currently disabled.',
+            ], 403);
+        }
+
         $response = \Illuminate\Support\Facades\Http::withHeaders([
             'accept' => 'application/json',
             'content-type' => 'application/json',

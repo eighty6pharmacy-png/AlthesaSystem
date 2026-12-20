@@ -41,6 +41,7 @@ return [
     ],
 
     'paymongo' => [
+        'online_payment_enabled' => filter_var(env('PAYMONGO_ONLINE_PAYMENT_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'public_key' => env('PAYMONGO_PUBLIC_KEY'),
         'secret_key' => env('PAYMONGO_SECRET_KEY'),
         'webhook_secret' => env('PAYMONGO_WEBHOOK_SECRET'),

@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Admin Dashboard — Althesa</title>
+    @include('partials.favicon')
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/admin.css') }}?v={{ filemtime(public_path('css/admin.css')) }}">
     <script src="{{ asset('js/subdivision-store.js') }}?v={{ filemtime(public_path('js/subdivision-store.js')) }}"></script>
@@ -111,6 +112,10 @@
             </nav>
 
             <div class="sidebar-footer">
+                <a href="/admin/profile" class="nav-item {{ request()->is('admin/profile*') ? 'active' : '' }}" style="margin-bottom: 4px;">
+                    <svg class="nav-icon-svg" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    <span class="nav-item-text">My Profile</span>
+                </a>
                 <a href="#" class="nav-item nav-item--logout" onclick="openLogoutModal(); return false;">
                     <svg class="nav-icon-svg" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                     <span class="nav-item-text">Logout</span>
@@ -165,8 +170,50 @@
                         </div>
                     </div>
 
-                    <div style="font-size:13px; color:var(--text-mid); font-weight: 500;">Admin User</div>
-                    <div class="topbar-avatar">AU</div>
+                    @php
+                        $topbarAdmin = \Illuminate\Support\Facades\Auth::user();
+                        $topbarPhotoUrl = $topbarAdmin?->profilePhotoUrl();
+                        $topbarInitials = $topbarAdmin?->initials() ?? 'AU';
+                    @endphp
+                    <div class="admin-profile-menu" id="adminProfileMenu">
+                        <button type="button" class="admin-profile-trigger" id="adminProfileTrigger" onclick="toggleAdminProfileMenu(event)" aria-haspopup="true" aria-expanded="false" title="Profile & Account Settings">
+                            <span class="admin-profile-name">{{ $topbarAdmin?->name ?: 'Admin User' }}</span>
+                            <div class="topbar-avatar js-admin-avatar">
+                                @if($topbarPhotoUrl)
+                                    <img src="{{ $topbarPhotoUrl }}" alt="{{ $topbarAdmin->name }}">
+                                @else
+                                    {{ $topbarInitials }}
+                                @endif
+                            </div>
+                            <svg class="admin-profile-caret" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+
+                        <div class="admin-profile-dropdown" id="adminProfileDropdown" role="menu">
+                            <div class="admin-profile-dropdown-header">
+                                <div class="topbar-avatar js-admin-avatar" style="width: 40px; height: 40px; font-size: 14px;">
+                                    @if($topbarPhotoUrl)
+                                        <img src="{{ $topbarPhotoUrl }}" alt="{{ $topbarAdmin->name }}">
+                                    @else
+                                        {{ $topbarInitials }}
+                                    @endif
+                                </div>
+                                <div class="admin-profile-dropdown-info">
+                                    <div class="admin-profile-dropdown-name">{{ $topbarAdmin?->name ?: 'Admin User' }}</div>
+                                    <div class="admin-profile-dropdown-email">{{ $topbarAdmin?->email }}</div>
+                                </div>
+                            </div>
+                            <div class="admin-profile-dropdown-list">
+                                <a href="/admin/profile" class="admin-profile-dropdown-item" role="menuitem">
+                                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                    <span>My Profile &amp; Photo</span>
+                                </a>
+                                <button type="button" class="admin-profile-dropdown-item admin-profile-dropdown-item--danger" role="menuitem" onclick="openLogoutModal()">
+                                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                                    <span>Logout</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </header>
 
@@ -187,6 +234,11 @@
 
         // Global Notification Logic
         function toggleNotifications(event) {
+            const profileDropdown = document.getElementById('adminProfileDropdown');
+            const profileTrigger = document.getElementById('adminProfileTrigger');
+            if (profileDropdown) profileDropdown.classList.remove('active');
+            if (profileTrigger) profileTrigger.setAttribute('aria-expanded', 'false');
+
             const dropdown = document.getElementById('notifDropdown');
             dropdown.classList.toggle('active');
             
@@ -209,12 +261,33 @@
             event.stopPropagation();
         }
 
-        // Close dropdown when clicking outside
+        function toggleAdminProfileMenu(event) {
+            const notifDropdown = document.getElementById('notifDropdown');
+            if (notifDropdown) notifDropdown.classList.remove('active');
+
+            const dropdown = document.getElementById('adminProfileDropdown');
+            const trigger = document.getElementById('adminProfileTrigger');
+            if (!dropdown || !trigger) return;
+
+            const isOpen = dropdown.classList.toggle('active');
+            trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            event.stopPropagation();
+        }
+
+        // Close dropdowns when clicking outside
         document.addEventListener('click', function (event) {
             const container = document.getElementById('notifContainer');
             const dropdown = document.getElementById('notifDropdown');
-            if (container && !container.contains(event.target)) {
+            if (container && dropdown && !container.contains(event.target)) {
                 dropdown.classList.remove('active');
+            }
+
+            const profileMenu = document.getElementById('adminProfileMenu');
+            const profileDropdown = document.getElementById('adminProfileDropdown');
+            const profileTrigger = document.getElementById('adminProfileTrigger');
+            if (profileMenu && profileDropdown && !profileMenu.contains(event.target)) {
+                profileDropdown.classList.remove('active');
+                if (profileTrigger) profileTrigger.setAttribute('aria-expanded', 'false');
             }
         });
 

@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="Set Your New Password - Althesa Subdivision Management System">
     <title>Set Your New Password — Althesa</title>
+    @include('partials.favicon')
     <link rel="stylesheet" href="{{ asset('css/app.css') }}">
     <link rel="stylesheet" href="{{ asset('css/views/login.css') }}">
     <style>
