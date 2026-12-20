@@ -55,8 +55,6 @@
         .corp-header {
             text-align: center;
             margin-bottom: 12px;
-            padding-right: 70px;
-            padding-left: 70px;
         }
         .corp-header h1 {
             margin: 0;
@@ -244,14 +242,6 @@
     @endphp
 
     <div class="statement-box">
-        @if($isPaid)
-            <div class="status-mark paid">PAID</div>
-        @elseif($isPartiallyPaid)
-            <div class="status-mark partial">PARTIALLY PAID</div>
-        @else
-            <div class="status-mark unpaid">UNPAID</div>
-        @endif
-
         <div class="corp-header">
             <h1>Mayon Builders Realty &amp; Development Corporation</h1>
             <p>Zone 1, Tagbong, Pili, Camarines Sur</p>

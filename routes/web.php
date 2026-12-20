@@ -2028,6 +2028,67 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
         ]);
     });
 
+    $findCounterpartUtilityBill = function (\App\Models\UtilityBill $bill): ?\App\Models\UtilityBill {
+        $otherType = $bill->type === 'electricity' ? 'water' : 'electricity';
+        $targetDate = $bill->billing_period
+            ? \Carbon\Carbon::parse($bill->billing_period)
+            : \Carbon\Carbon::parse($bill->created_at);
+        $targetYm = $targetDate->format('Y-m');
+
+        $query = \App\Models\UtilityBill::with(['user', 'lot'])
+            ->where('type', $otherType);
+
+        if ($bill->lot_id) {
+            $query->where('lot_id', $bill->lot_id);
+        } elseif ($bill->resident_id) {
+            $query->where('resident_id', $bill->resident_id);
+        } else {
+            return null;
+        }
+
+        $candidates = $query
+            ->orderByRaw('COALESCE(billing_period, created_at) DESC')
+            ->get();
+
+        return $candidates->first(function (\App\Models\UtilityBill $candidate) use ($targetYm) {
+            $cDate = $candidate->billing_period
+                ? \Carbon\Carbon::parse($candidate->billing_period)
+                : \Carbon\Carbon::parse($candidate->created_at);
+            return $cDate->format('Y-m') === $targetYm;
+        });
+    };
+
+    Route::get('/utility-bills/{id}/statement-pair', function ($id) use ($findCounterpartUtilityBill) {
+        $bill = \App\Models\UtilityBill::with(['user', 'lot'])->findOrFail($id);
+        $pair = $findCounterpartUtilityBill($bill);
+
+        return response()->json([
+            'bill_id' => $bill->id,
+            'bill_type' => $bill->type,
+            'has_pair' => $pair !== null,
+            'pair_id' => $pair?->id,
+            'pair_type' => $bill->type === 'electricity' ? 'water' : 'electricity',
+        ]);
+    })->name('admin.utility-bills.statement-pair');
+
+    Route::get('/utility-bills/{id}/statement', function (\Illuminate\Http\Request $request, $id) use ($findCounterpartUtilityBill) {
+        $bill = \App\Models\UtilityBill::with(['user', 'lot'])->findOrFail($id);
+        $includePair = $request->boolean('include_pair');
+        $bills = [$bill];
+
+        if ($includePair) {
+            $pair = $findCounterpartUtilityBill($bill);
+            if ($pair) {
+                // Always place Water Bill on the left and Electricity Bill on the right (matching physical form)
+                $bills = $bill->type === 'water' ? [$bill, $pair] : [$pair, $bill];
+            }
+        }
+
+        return view('admin.utility.statement_print', [
+            'bills' => $bills,
+        ]);
+    })->name('admin.utility-bills.statement');
+
     Route::post('/reservation-fee', function (\Illuminate\Http\Request $request) {
         $buyerId = $request->input('buyer_master_list_id') ?: $request->input('buyer_id');
         $buyer = \App\Models\BuyerMasterList::find($buyerId);

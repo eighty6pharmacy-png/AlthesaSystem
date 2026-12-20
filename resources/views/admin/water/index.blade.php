@@ -642,10 +642,14 @@
 
 <!-- Receipt Preview Modal -->
 <div id="receiptModal" style="display:none; position:fixed; inset:0; z-index:20000; background:rgba(15,23,42,0.75); backdrop-filter:blur(6px); align-items:center; justify-content:center; padding:24px; box-sizing:border-box;">
-    <div style="background:#fff; max-width:680px; width:100%; border-radius:16px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.35); overflow:hidden; display:flex; flex-direction:column; height:90vh; max-height:860px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 24px; border-bottom:1px solid #e2e8f0; background:#f8fafc;">
+    <div style="background:#fff; max-width:860px; width:100%; border-radius:16px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.35); overflow:hidden; display:flex; flex-direction:column; height:90vh; max-height:860px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:16px 24px; border-bottom:1px solid #e2e8f0; background:#f8fafc;">
             <span id="receiptModalTitle" style="font-size:14px; font-weight:800; color:#0f172a; text-transform:uppercase; letter-spacing:0.05em;">Statement of Account — Water</span>
-            <div style="display:flex; gap:10px; align-items:center;">
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <label id="includePairWrap" style="display:none; align-items:center; gap:7px; font-size:12.5px; font-weight:700; color:#334155; background:#fff; border:1px solid #cbd5e1; padding:6px 12px; border-radius:8px; cursor:pointer; user-select:none;">
+                    <input type="checkbox" id="includePairToggle" onchange="onToggleIncludePair()" style="width:15px; height:15px; accent-color:#047857; cursor:pointer; margin:0;">
+                    <span id="includePairLabel">Include Electricity Bill</span>
+                </label>
                 <button onclick="printReceiptFrame()" style="background:#047857; color:#fff; border:none; padding:8px 18px; border-radius:8px; font-size:13px; font-weight:700; cursor:pointer;">Print</button>
                 <button onclick="closeReceiptModal()" style="background:#f1f5f9; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-size:18px; line-height:1; color:#64748b;">&times;</button>
             </div>
@@ -1672,16 +1676,41 @@
         document.getElementById('billModal').style.display = 'none';
     }
 
+    let _statementBillId = null;
+
     function closeReceiptModal() {
         document.getElementById('receiptModal').style.display = 'none';
         const frame = document.getElementById('receiptFrame');
-        if (frame) frame.srcdoc = '';
+        if (frame) {
+            frame.removeAttribute('srcdoc');
+            frame.src = 'about:blank';
+        }
+        const pairWrap = document.getElementById('includePairWrap');
+        if (pairWrap) pairWrap.style.display = 'none';
+        _statementBillId = null;
     }
 
     function printReceiptFrame() {
         const frame = document.getElementById('receiptFrame');
         frame.contentWindow.focus();
         frame.contentWindow.print();
+    }
+
+    function onToggleIncludePair() {
+        if (!_statementBillId) return;
+        const toggle = document.getElementById('includePairToggle');
+        const includePair = toggle && toggle.checked;
+        const titleEl = document.getElementById('receiptModalTitle');
+        if (titleEl) {
+            titleEl.textContent = includePair
+                ? 'Statement of Account — Water & Electricity'
+                : 'Statement of Account — Water';
+        }
+        const frame = document.getElementById('receiptFrame');
+        if (frame) {
+            frame.removeAttribute('srcdoc');
+            frame.src = `/admin/utility-bills/${encodeURIComponent(_statementBillId)}/statement?include_pair=${includePair ? '1' : '0'}`;
+        }
     }
 
     function printPaymentReceipt(trn) {
@@ -1852,212 +1881,76 @@
         const receiptModal = document.getElementById('receiptModal');
         const titleEl = document.getElementById('receiptModalTitle') || receiptModal.querySelector('span');
         if (titleEl) titleEl.textContent = 'Official Payment Receipt — Water';
+        const pairWrap = document.getElementById('includePairWrap');
+        if (pairWrap) pairWrap.style.display = 'none';
+        _statementBillId = null;
         receiptModal.style.display = 'flex';
+        frame.src = 'about:blank';
         frame.srcdoc = html;
     }
 
-    function printStatementReceipt(paymentTrn) {
+    async function printStatementReceipt(paymentTrn) {
         if (paymentTrn) {
             return printPaymentReceipt(paymentTrn);
         }
         const bill = _currentBill;
-        if (!bill) return;
+        if (!bill || !bill.db_id) {
+            Swal.fire('No Statement Yet', 'Generate a bill for this resident before printing a statement.', 'info');
+            return;
+        }
 
+        _statementBillId = bill.db_id;
         const titleEl = document.getElementById('receiptModalTitle') || document.querySelector('#receiptModal span');
         if (titleEl) titleEl.textContent = 'Statement of Account — Water';
 
-        const resident = bill.resident || 'N/A';
-        const lot = bill.lot || 'N/A';
-        const addressLine = `${lot}, Zone 1, Tagbong, Pili, Camarines Sur`;
-        const status = (bill.status || 'unpaid').toLowerCase();
-        const usageM3 = Number(bill.usage_m3 || 0);
-        const prevReading = Number(bill.prev_reading || 0);
-        const currReading = Number(bill.curr_reading || 0);
-        const prevBalance = parseFloat(bill.previous_balance) || 0;
-        const totalPaid = parseFloat(bill.total_paid) || 0;
-        const issuedDate = bill.issued_date || 'N/A';
-        const dueDate = bill.due || 'N/A';
-        const prevDate = bill.prev_reading_date || issuedDate;
-        const currDate = bill.curr_reading_date || issuedDate;
-        const billingMonthYear = (bill.billing_period || issuedDate || '').toString().toUpperCase();
-        const minM3 = Number(bill.min_m3 || 10);
-        const minRate = Number(bill.min_rate || 250);
-        const excessRate = Number(bill.excess_rate || currentRate);
-        const excessM3 = Math.max(0, usageM3 - minM3);
-        const excessCharge = excessM3 * excessRate;
-        const baseAmount = Number(bill.base_amount !== undefined ? bill.base_amount : (minRate + excessCharge));
-        const displayMinRate = baseAmount > 0 ? minRate : 0;
-        const currentCharges = baseAmount;
-        const amountBeforeDue = currentCharges + prevBalance;
-        const penaltyRate = Number(bill.penalty_rate || currentPenaltyRate || 5);
-        const arrearsPenalty = Math.round(amountBeforeDue * (penaltyRate / 100) * 100) / 100;
-        const amountAfterDue = amountBeforeDue + arrearsPenalty;
-
-        const history = bill.payment_history || [];
-        const latestPay = history.length > 0 ? history[0] : null;
-        const trn = latestPay ? (latestPay.trn || 'N/A') : 'N/A';
-        const rawMop = latestPay ? (latestPay.method || 'Office') : 'N/A';
-        const mopLower = String(rawMop).toLowerCase();
-        const mop = mopLower.includes('gcash') ? 'GCash' : (mopLower.includes('maya') ? 'Maya' : (mopLower.includes('office') ? 'Office' : rawMop));
-        const paidDate = latestPay ? (latestPay.date || 'N/A') : 'N/A';
-
-        const isPaid = status === 'paid';
-        const isPartial = !isPaid && (status === 'partially_paid' || totalPaid > 0);
-        const statusColor = isPaid ? '#047857' : (isPartial ? '#b45309' : '#dc2626');
-        const statusBg = isPaid ? '#ecfdf5' : (isPartial ? '#fffbeb' : '#fef2f2');
-        const statusLabel = isPaid ? 'PAID' : (isPartial ? 'PARTIALLY PAID' : 'UNPAID');
-        const isAtRisk = Boolean(bill.at_risk) && !isPaid;
-        const effectiveTotal = isAtRisk ? amountAfterDue : amountBeforeDue;
-        const remainingBal = isPaid ? 0 : Math.max(0, effectiveTotal - totalPaid);
-        const fmt = (n) => Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-        const paymentBoxHtml = (isPaid || isPartial) ? `
-            <div class="payment-box ${isPartial ? 'partial' : ''}">
-                <table class="clean-table" style="margin:0;">
-                    <tr><td style="width:45%;"><strong>Payment Method:</strong></td><td class="text-right fw-bold">${mop}</td></tr>
-                    <tr><td><strong>Amount Paid:</strong></td><td class="text-right fw-bold">₱${fmt(totalPaid)}</td></tr>
-                    ${isPartial ? `<tr><td><strong>Remaining Balance:</strong></td><td class="text-right fw-bold">₱${fmt(remainingBal)}</td></tr>` : ''}
-                    <tr><td><strong>Reference (TRN):</strong></td><td class="text-right" style="font-family:monospace;">${trn}</td></tr>
-                    <tr><td><strong>Payment Date:</strong></td><td class="text-right">${paidDate}</td></tr>
-                </table>
-            </div>
-        ` : '';
-
-        const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Statement of Account - Water Bill</title>
-<style>
-  @page { size: portrait; margin: 0; }
-  body {
-    width: 100%;
-    max-width: 760px;
-    margin: 0 auto;
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    color: #111;
-    font-size: 11px;
-    line-height: 1.38;
-    padding: 12mm 16mm;
-    background: #fff;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-    box-sizing: border-box;
-  }
-  .statement-box { border: 1.5px solid #111; padding: 16px 20px; max-width: 520px; margin: 0 auto; background: #fff; position: relative; }
-  .status-mark {
-    position: absolute; top: 12px; right: 14px; border: 2px solid ${statusColor};
-    color: ${statusColor}; background: ${statusBg}; padding: 3px 10px;
-    font-size: ${isPartial ? '10.5px' : '12px'}; font-weight: bold; border-radius: 4px;
-    text-transform: uppercase; letter-spacing: 1.2px;
-  }
-  .corp-header { text-align: center; margin-bottom: 12px; padding: 0 70px; }
-  .corp-header h1 { margin: 0; font-size: 13px; font-weight: bold; color: #111; }
-  .corp-header p { margin: 2px 0 0; font-size: 10.5px; color: #222; }
-  .corp-header .bill-type { margin-top: 4px; font-size: 11.5px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px; }
-  .customer-info { margin-bottom: 10px; font-size: 10.5px; }
-  .customer-info p { margin: 2px 0; }
-  .divider { border-top: 1px dashed #333; margin: 8px 0; }
-  .divider-solid { border-top: 1px solid #111; margin: 8px 0; }
-  .notice-title { text-align: center; margin: 6px 0; }
-  .notice-title h2 { margin: 0; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
-  .notice-title p { margin: 2px 0 0; font-size: 11px; font-weight: bold; text-transform: uppercase; }
-  .clean-table { width: 100%; border-collapse: collapse; margin: 4px 0; }
-  .clean-table th, .clean-table td { border: none; padding: 2.5px 4px; font-size: 10.5px; color: #111; }
-  .clean-table th { font-weight: bold; text-align: left; }
-  .text-right { text-align: right; }
-  .text-center { text-align: center; }
-  .fw-bold { font-weight: bold; }
-  .section-heading { text-align: center; font-weight: bold; font-size: 11px; text-transform: uppercase; margin: 6px 0 4px; letter-spacing: 0.4px; }
-  .payment-box { border: 1px solid #047857; background: #f0fdf4; padding: 7px 10px; border-radius: 4px; margin: 8px 0; font-size: 10px; }
-  .payment-box.partial { border-color: #b45309; background: #fffbeb; }
-  .dates-table { width: 100%; border-collapse: collapse; margin: 6px 0; }
-  .dates-table td { border: none; padding: 2px 4px; font-size: 10.5px; }
-  .note-block { margin-top: 8px; font-size: 10px; }
-  .conforme-block { margin-top: 16px; font-size: 10.5px; }
-  .conforme-name { text-align: center; margin-top: 18px; font-weight: bold; text-transform: uppercase; }
-  .conforme-role { text-align: center; font-size: 10px; color: #333; }
-</style>
-</head>
-<body>
-<div class="statement-box">
-  <div class="status-mark">${statusLabel}</div>
-  <div class="corp-header">
-    <h1>Mayon Builders Realty &amp; Development Corporation</h1>
-    <p>Zone 1, Tagbong, Pili, Camarines Sur</p>
-    <p>STATEMENT OF ACCOUNT</p>
-    <div class="bill-type">WATER BILL</div>
-  </div>
-  <div class="customer-info">
-    <p><strong>Name:</strong> ${resident}</p>
-    <p><strong>Address:</strong> ${addressLine}</p>
-  </div>
-  <div class="divider-solid"></div>
-  <div class="notice-title">
-    <h2>BILLING NOTICE</h2>
-    <p>${billingMonthYear}</p>
-  </div>
-  <div class="divider"></div>
-  <table class="clean-table">
-    <thead>
-      <tr>
-        <th style="width:40%;"></th>
-        <th style="width:32%;text-align:center;">Date</th>
-        <th style="width:28%;text-align:right;">Reading</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr><td class="fw-bold">Previous</td><td class="text-center">${prevDate}</td><td class="text-right">${fmt(prevReading)}</td></tr>
-      <tr><td class="fw-bold">Present</td><td class="text-center">${currDate}</td><td class="text-right">${fmt(currReading)}</td></tr>
-      <tr><td>Consumption</td><td class="text-center">:</td><td class="text-right fw-bold">${fmt(usageM3)} m&sup3;</td></tr>
-    </tbody>
-  </table>
-  <div class="divider"></div>
-  <div class="section-heading">SUMMARY OF CHARGES</div>
-  <table class="clean-table">
-    <thead>
-      <tr>
-        <th style="width:46%;">Description</th>
-        <th style="width:29%;text-align:center;">Computation</th>
-        <th style="width:25%;text-align:right;">Amount</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr><td>Current Bill (Minimum)</td><td class="text-center">First ${minM3}m&sup3;</td><td class="text-right">₱${fmt(displayMinRate)}</td></tr>
-      <tr><td>Excess Consumption</td><td class="text-center">${fmt(excessM3)} x ${fmt(excessRate)}</td><td class="text-right">₱${fmt(excessCharge)}</td></tr>
-      <tr><td>Previous Unpaid Bill</td><td class="text-center">Arrears</td><td class="text-right">₱${fmt(prevBalance)}</td></tr>
-      <tr><td>Late Payment Bill</td><td class="text-center">${penaltyRate}%</td><td class="text-right">₱${fmt(arrearsPenalty)}</td></tr>
-    </tbody>
-  </table>
-  <div class="divider"></div>
-  <table class="clean-table">
-    <tbody>
-      <tr><td class="fw-bold" style="width:68%;">Amount Before ${dueDate}</td><td class="text-right fw-bold" style="width:32%;">₱${fmt(amountBeforeDue)}</td></tr>
-      <tr><td class="fw-bold">Amount After ${dueDate}</td><td class="text-right fw-bold">₱${fmt(amountAfterDue)}</td></tr>
-    </tbody>
-  </table>
-  ${paymentBoxHtml}
-  <table class="dates-table">
-    <tr><td style="width:35%;">Date Issued:</td><td class="text-right" style="width:65%;">${issuedDate}</td></tr>
-    <tr><td>Due Date:</td><td class="text-right fw-bold">${dueDate}</td></tr>
-  </table>
-  <div class="note-block">
-    <strong>Note:</strong><br>
-    ${isPaid ? `This bill has been <strong>PAID</strong> via <strong>${mop}</strong>. Thank you for your payment!` : 'Please settle your payable on/before the due date. Thank you!'}
-  </div>
-  <div class="conforme-block">
-    <strong>Conforme:</strong>
-    <div class="conforme-name">${String(resident).toUpperCase()}</div>
-    <div class="conforme-role">Owner</div>
-  </div>
-</div>
-</body>
-</html>`;
+        const pairWrap = document.getElementById('includePairWrap');
+        const pairToggle = document.getElementById('includePairToggle');
+        const pairLabel = document.getElementById('includePairLabel');
+        if (pairWrap && pairToggle && pairLabel) {
+            pairWrap.style.display = 'inline-flex';
+            pairToggle.checked = false;
+            pairToggle.disabled = true;
+            pairWrap.style.opacity = '0.55';
+            pairWrap.style.cursor = 'not-allowed';
+            pairLabel.textContent = 'Checking Electricity Bill...';
+        }
 
         const frame = document.getElementById('receiptFrame');
         const receiptModal = document.getElementById('receiptModal');
         receiptModal.style.display = 'flex';
-        frame.srcdoc = html;
+        frame.removeAttribute('srcdoc');
+        frame.src = `/admin/utility-bills/${encodeURIComponent(bill.db_id)}/statement?include_pair=0`;
+
+        try {
+            const resp = await fetch(`/admin/utility-bills/${encodeURIComponent(bill.db_id)}/statement-pair`, {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!resp.ok) throw new Error('Pair check failed');
+            const data = await resp.json();
+            if (_statementBillId !== bill.db_id) return;
+
+            if (pairWrap && pairToggle && pairLabel) {
+                if (data.has_pair) {
+                    pairToggle.disabled = false;
+                    pairWrap.style.opacity = '1';
+                    pairWrap.style.cursor = 'pointer';
+                    pairLabel.textContent = 'Include Electricity Bill';
+                } else {
+                    pairToggle.disabled = true;
+                    pairToggle.checked = false;
+                    pairWrap.style.opacity = '0.55';
+                    pairWrap.style.cursor = 'not-allowed';
+                    pairLabel.textContent = 'No Electricity Bill for this cycle';
+                }
+            }
+        } catch (err) {
+            if (pairWrap && pairToggle && pairLabel) {
+                pairToggle.disabled = true;
+                pairWrap.style.opacity = '0.55';
+                pairWrap.style.cursor = 'not-allowed';
+                pairLabel.textContent = 'Electricity Bill unavailable';
+            }
+        }
     }
 
     async function recordOfficePaymentFromModal(id, resident, totalAmount) {
