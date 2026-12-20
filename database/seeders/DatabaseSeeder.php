@@ -42,18 +42,5 @@ class DatabaseSeeder extends Seeder
             ]
         );
         $guard->assignRole('Security Guard');
-
-        // Create Finance User
-        $finance = User::updateOrCreate(
-            ['email' => 'finance@althesa.com'],
-            [
-                'name' => 'Finance Department',
-                'password' => Hash::make('password123'),
-                'status' => 'Active',
-                'role' => 'Finance Officer',
-                'joined_at' => now(),
-            ]
-        );
-        $finance->assignRole('Finance Officer');
     }
 }

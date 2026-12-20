@@ -21,42 +21,6 @@ Route::get('/appointment', function () {
     return view('appointment');
 });
 
-if (!function_exists('subdivisionLockoutResponse')) {
-    function subdivisionLockoutResponse(string $key, int $maxAttempts, string $reason): ?\Illuminate\Http\JsonResponse
-    {
-        if (!\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($key, $maxAttempts)) {
-            return null;
-        }
-
-        $seconds = \Illuminate\Support\Facades\RateLimiter::availableIn($key);
-        $minutes = max(1, (int) ceil($seconds / 60));
-        $wait = $minutes === 1 ? '1 minute' : $minutes.' minutes';
-
-        return response()->json([
-            'success' => false,
-            'message' => $reason.' Please wait '.$wait.' and try again.',
-            'retry_after_seconds' => $seconds,
-        ], 429);
-    }
-}
-
-if (!function_exists('subdivisionOtpCacheKey')) {
-    function subdivisionOtpCacheKey(string $email): string
-    {
-        return 'otp_'.strtolower(trim($email));
-    }
-}
-
-if (!function_exists('subdivisionOtpMatches')) {
-    function subdivisionOtpMatches(string $email, string $otp): bool
-    {
-        $cached = \Illuminate\Support\Facades\Cache::get(subdivisionOtpCacheKey($email));
-        $given = hash('sha256', trim($otp));
-
-        return is_string($cached) && strlen($cached) === strlen($given) && hash_equals($cached, $given);
-    }
-}
-
 Route::get('/login', function (\Illuminate\Http\Request $request) {
     if (\Illuminate\Support\Facades\Auth::check()) {
         \Illuminate\Support\Facades\Auth::logout();
@@ -1406,7 +1370,6 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
             'total' => $usersColl->count(),
             'residents' => $usersColl->where('role', 'Resident')->count(),
             'guards' => $usersColl->where('role', 'Security Guard')->count(),
-            'finance' => $usersColl->where('role', 'Finance Officer')->count(),
             'admins' => $usersColl->where('role', 'Admin')->count(),
             'buyers' => $usersColl->where('role', 'Buyer')->count(),
             'active' => $usersColl->where('status', 'Active')->count(),
@@ -1451,7 +1414,7 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
                 }
             }],
             'contact_number' => ['required', 'regex:/^(09\d{9}|\+639\d{9}|639\d{9})$/'],
-            'role' => 'required|string',
+            'role' => ['required', 'string', \Illuminate\Validation\Rule::in(['Resident', 'Security Guard', 'Admin', 'Buyer'])],
             'status' => 'required|string',
             'password' => 'required|string|min:6',
             'block' => 'required_if:role,Resident|integer',
@@ -1573,11 +1536,15 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
             $user->save();
 
             if ($request->has('role')) {
-                $reason = $user->refusalForRoleChange((string) $request->input('role'));
+                $requestedRole = (string) $request->input('role');
+                if (!in_array($requestedRole, ['Resident', 'Security Guard', 'Admin', 'Buyer'], true)) {
+                    return response()->json(['success' => false, 'message' => 'Invalid role selected.'], 422);
+                }
+                $reason = $user->refusalForRoleChange($requestedRole);
                 if ($reason) {
                     return response()->json(['success' => false, 'message' => $reason], 422);
                 }
-                $user->syncRoles([$request->input('role')]);
+                $user->syncRoles([$requestedRole]);
             }
             $roleName = $request->input('role') ?: $user->role;
             if ($roleName === 'Resident') {
@@ -3720,178 +3687,43 @@ Route::get('/api/navigation/highway-route', [\App\Http\Controllers\HighwayNaviga
 Route::get('/v/{token}', [\App\Http\Controllers\VisitorController::class, 'showDirectPass'])->name('visitor.direct-pass');
 Route::get('/api/v/{token}/status', [\App\Http\Controllers\VisitorController::class, 'checkDirectPassStatus'])->name('visitor.direct-pass.status');
 
-// Finance Officer Portal Routes
-Route::prefix('finance')->middleware(['auth', 'role:Finance Officer'])->group(function () {
-    Route::get('/dashboard', function () {
-        $elecCycles = getValidBillingCycles('electricity');
-        $waterCycles = getValidBillingCycles('water');
+// Admin Utility Meter Reading Entry API (transferred from Finance Officer)
+Route::post('/admin/api/billing/reading', function (\Illuminate\Http\Request $request) {
+    $type = $request->input('type');
+    if (!in_array($type, ['electricity', 'water'], true)) {
+        return response()->json(['success' => false, 'message' => 'Invalid utility type.'], 422);
+    }
 
-        $initialUtility = request('utility') === 'water' ? 'water' : 'elec';
-        $activeCycles = $initialUtility === 'water' ? $waterCycles : $elecCycles;
+    $bill = null;
+    $lot = null;
+    $dt = null;
 
-        $requestedCycle = request('cycle');
-        $cycle = null;
-        if (is_string($requestedCycle) && preg_match('/^\d{4}-\d{2}$/', $requestedCycle)) {
-            $cycle = $requestedCycle;
+    $billId = $request->input('bill_id');
+    if (!empty($billId) && is_numeric($billId)) {
+        $bill = \App\Models\UtilityBill::with(['lot.users', 'resident'])
+            ->where('id', (int) $billId)
+            ->where('type', $type)
+            ->first();
+        if ($bill) {
+            $lot = $bill->lot;
+            $dt = \Carbon\Carbon::parse($bill->billing_period ?: $bill->created_at)->startOfMonth();
         }
+    }
 
-        if (!empty($activeCycles)) {
-            $hasRequestedCycle = $cycle && collect($activeCycles)->contains('cycle', $cycle);
-            if (!$hasRequestedCycle) {
-                $cycle = $activeCycles[0]['cycle'];
-            }
-        } else {
-            $cycle = null;
-        }
-
-        try {
-            $dt = $cycle ? \Carbon\Carbon::createFromFormat('Y-m', $cycle)->startOfMonth() : now()->startOfMonth();
-        } catch (\Exception $e) {
-            $dt = now()->startOfMonth();
-            $cycle = !empty($activeCycles) ? $activeCycles[0]['cycle'] : null;
-        }
-
-        $lots = \App\Models\Lot::has('users')->with([
-            'users',
-            'utilityBills' => function ($q) {
-                $q->orderByRaw('COALESCE(billing_period, created_at) DESC');
-            }
-        ])->get()->sort(function ($a, $b) {
-            $cmp = strnatcasecmp((string) $a->block, (string) $b->block);
-            if ($cmp !== 0) return $cmp;
-            return strnatcasecmp((string) $a->lot_number, (string) $b->lot_number);
-        })->values();
-
-        $houses = [];
-        foreach ($lots as $lot) {
-            $user = $lot->users->first();
-            $elecBills = $lot->utilityBills->where('type', 'electricity');
-            $waterBills = $lot->utilityBills->where('type', 'water');
-
-            $elec_bill = $elecBills->filter(function ($b) use ($dt) {
-                $c = \Carbon\Carbon::parse($b->billing_period ?: $b->created_at);
-                return $c->year == $dt->year && $c->month == $dt->month;
-            })->first();
-
-            $water_bill = $waterBills->filter(function ($b) use ($dt) {
-                $c = \Carbon\Carbon::parse($b->billing_period ?: $b->created_at);
-                return $c->year == $dt->year && $c->month == $dt->month;
-            })->first();
-
-            // Electricity Baseline & Readings
-            $prev_elec = 0.0;
-            $curr_elec = null;
-            $is_baseline_elec = false;
-            $is_elec_billed = false;
-            if ($elec_bill) {
-                $prev_elec = (float)($elec_bill->previous_reading ?? 0);
-                $has_valid_elec_reading = ($elec_bill->current_reading !== null && (float)$elec_bill->current_reading > 0 && (float)$elec_bill->current_reading >= (float)$elec_bill->previous_reading);
-                $is_elec_billed = ((float)$elec_bill->usage_value > 0 || $has_valid_elec_reading);
-                $curr_elec = $is_elec_billed ? (float)$elec_bill->current_reading : null;
-                $priorElecBill = $elecBills->filter(function ($b) use ($dt) {
-                    $c = \Carbon\Carbon::parse($b->billing_period ?: $b->created_at);
-                    return $c->lt($dt);
-                })->first();
-                if (!$priorElecBill || $prev_elec == 0) {
-                    $is_baseline_elec = true;
-                }
-            } else {
-                $latest_elec = $elecBills->first();
-                if ($latest_elec) {
-                    $prev_elec = (float)($latest_elec->current_reading ?? $latest_elec->previous_reading ?? 0);
-                } else {
-                    $is_baseline_elec = true;
-                }
-            }
-
-            // Water Baseline & Readings
-            $prev_water = 0.0;
-            $curr_water = null;
-            $is_baseline_water = false;
-            $is_water_billed = false;
-            if ($water_bill) {
-                $prev_water = (float)($water_bill->previous_reading ?? 0);
-                $has_valid_water_reading = ($water_bill->current_reading !== null && (float)$water_bill->current_reading > 0 && (float)$water_bill->current_reading >= (float)$water_bill->previous_reading);
-                $is_water_billed = ((float)$water_bill->usage_value > 0 || $has_valid_water_reading);
-                $curr_water = $is_water_billed ? (float)$water_bill->current_reading : null;
-                $priorWaterBill = $waterBills->filter(function ($b) use ($dt) {
-                    $c = \Carbon\Carbon::parse($b->billing_period ?: $b->created_at);
-                    return $c->lt($dt);
-                })->first();
-                if (!$priorWaterBill || $prev_water == 0) {
-                    $is_baseline_water = true;
-                }
-            } else {
-                $latest_water = $waterBills->first();
-                if ($latest_water) {
-                    $prev_water = (float)($latest_water->current_reading ?? $latest_water->previous_reading ?? 0);
-                } else {
-                    $is_baseline_water = true;
-                }
-            }
-
-            // Status resolution - Finance Officer portal only tracks Pending vs Billed (payment tracking is admin-only)
-            $elec_status = ($elec_bill && $is_elec_billed) ? 'Billed' : 'Pending';
-            $water_status = ($water_bill && $is_water_billed) ? 'Billed' : 'Pending';
-
-            $houses[] = [
-                'block' => $lot->block,
-                'lot' => $lot->lot_number,
-                'elec_status' => $elec_status,
-                'water_status' => $water_status,
-                'has_elec_bill' => (bool)$elec_bill,
-                'has_water_bill' => (bool)$water_bill,
-                'prev_elec' => $prev_elec,
-                'curr_elec' => $curr_elec,
-                'is_baseline_elec' => $is_baseline_elec,
-                'prev_water' => $prev_water,
-                'curr_water' => $curr_water,
-                'is_baseline_water' => $is_baseline_water,
-                'prev_balance_elec' => (float)($elec_bill?->previous_balance ?? 0),
-                'prev_balance_water' => (float)($water_bill?->previous_balance ?? 0),
-                'resident' => $user?->name ?? 'Occupied',
-                'provider_managed' => (bool)$lot->provider_managed
-            ];
-        }
-
-        usort($houses, function ($a, $b) {
-            $cmp = strnatcasecmp((string) ($a['block'] ?? ''), (string) ($b['block'] ?? ''));
-            if ($cmp !== 0) return $cmp;
-            return strnatcasecmp((string) ($a['lot'] ?? ''), (string) ($b['lot'] ?? ''));
-        });
-
-        return view('finance.dashboard', [
-            'houses' => $houses,
-            'validCycles' => $activeCycles,
-            'elecCycles' => $elecCycles,
-            'waterCycles' => $waterCycles,
-            'currentCycle' => $cycle,
-            'initialUtility' => $initialUtility,
-        ]);
-    });
-
-    Route::post('/api/billing/reading', function (\Illuminate\Http\Request $request) {
-        $type = $request->input('type');
-        if (!in_array($type, ['electricity', 'water'])) {
-            return response()->json(['success' => false, 'message' => 'Invalid utility type.'], 422);
-        }
-
+    if (!$bill) {
         $lotStr = $request->input('lot');
         $blockStr = $request->input('block');
+        $cycle = $request->input('cycle');
 
         $lot = \App\Models\Lot::where('block', $blockStr)->where('lot_number', $lotStr)->first();
         if (!$lot) {
             return response()->json(['success' => false, 'message' => 'Lot not found.'], 404);
         }
 
-        if ($type === 'electricity' && $lot->provider_managed) {
-            return response()->json(['success' => false, 'message' => 'Electricity for this lot is directly managed by CASURECO and cannot be billed.'], 422);
-        }
-
-        $cycle = $request->input('cycle');
         if (empty($cycle) || !is_string($cycle) || !preg_match('/^\d{4}-\d{2}$/', $cycle)) {
             return response()->json(['success' => false, 'message' => 'Invalid or missing billing cycle.'], 422);
         }
+
         try {
             $dt = \Carbon\Carbon::createFromFormat('Y-m', $cycle)->startOfMonth();
         } catch (\Exception $e) {
@@ -3922,120 +3754,113 @@ Route::prefix('finance')->middleware(['auth', 'role:Finance Officer'])->group(fu
 
             $message = $cycleExists
                 ? "Cannot input reading: Block {$blockStr}, Lot {$lotStr} does not have a {$type} bill in the {$dt->format('F Y')} cycle."
-                : "Cannot input reading: Admin has not generated a billing cycle for {$dt->format('F Y')}.";
+                : "Cannot input reading: No billing cycle has been generated for {$dt->format('F Y')}.";
 
-            return response()->json(['success' => false, 'message' => $message], 403);
+            return response()->json(['success' => false, 'message' => $message], 404);
         }
+    }
 
-        if ($bill->status === \App\Enums\BillStatus::Paid->value) {
-            return response()->json(['success' => false, 'message' => 'This bill has already been marked as Paid. Readings cannot be modified.'], 422);
-        }
+    if ($type === 'electricity' && $lot && $lot->provider_managed) {
+        return response()->json(['success' => false, 'message' => 'Electricity for this lot is directly managed by CASURECO and cannot be billed.'], 422);
+    }
 
-        $prevReading = round((float) $request->input('previous_reading', $bill->previous_reading ?? 0), 2);
-        $currReading = round((float) $request->input('current_reading', 0), 2);
+    if ($bill->status === \App\Enums\BillStatus::Paid->value) {
+        return response()->json(['success' => false, 'message' => 'This bill has already been marked as Paid. Readings cannot be modified.'], 422);
+    }
 
-        if ($currReading < $prevReading) {
-            return response()->json([
-                'success' => false,
-                'message' => "Current reading ({$currReading}) cannot be lower than previous reading ({$prevReading})."
-            ], 422);
-        }
+    if ($request->input('current_reading') === null || $request->input('current_reading') === '' || !is_numeric($request->input('current_reading'))) {
+        return response()->json(['success' => false, 'message' => 'Please enter a valid current reading.'], 422);
+    }
 
-        $usage = round($currReading - $prevReading, 2);
+    $prevInput = $request->input('previous_reading');
+    if ($prevInput !== null && $prevInput !== '' && !is_numeric($prevInput)) {
+        return response()->json(['success' => false, 'message' => 'Please enter a valid previous reading.'], 422);
+    }
 
-        // Rates & Min Tier Calculation
-        if ($type === 'water') {
-            $minWaterM3 = (float) (\App\Models\Setting::find('water_min_m3')?->value ?? 10);
-            $minWaterRate = (float) (\App\Models\Setting::find('water_min_rate')?->value ?? 250);
-            $rate = (float) (\App\Models\Setting::find('water_rate')?->value ?? 15);
+    $prevReading = round((float) ($prevInput !== null && $prevInput !== '' ? $prevInput : ($bill->previous_reading ?? 0)), 2);
+    $currReading = round((float) $request->input('current_reading'), 2);
 
-            if ($usage <= $minWaterM3) {
-                $amount = $minWaterRate;
-            } else {
-                $amount = round($minWaterRate + (($usage - $minWaterM3) * $rate), 2);
-            }
+    if ($prevReading < 0 || $currReading < 0) {
+        return response()->json(['success' => false, 'message' => 'Meter readings cannot be negative.'], 422);
+    }
+
+    if ($currReading < $prevReading) {
+        return response()->json([
+            'success' => false,
+            'message' => "Current reading ({$currReading}) cannot be lower than previous reading ({$prevReading})."
+        ], 422);
+    }
+
+    $usage = round($currReading - $prevReading, 2);
+
+    // Rates & Min Tier Calculation
+    if ($type === 'water') {
+        $minWaterM3 = (float) (\App\Models\Setting::find('water_min_m3')?->value ?? 10);
+        $minWaterRate = (float) (\App\Models\Setting::find('water_min_rate')?->value ?? 250);
+        $rate = (float) (\App\Models\Setting::find('water_rate')?->value ?? 15);
+
+        if ($usage <= $minWaterM3) {
+            $amount = $minWaterRate;
         } else {
-            $rate = (float) (\App\Models\Setting::find('elec_rate')?->value ?? 10);
-            $amount = round($usage * $rate, 2);
+            $amount = round($minWaterRate + (($usage - $minWaterM3) * $rate), 2);
         }
+    } else {
+        $rate = (float) (\App\Models\Setting::find('elec_rate')?->value ?? 10);
+        $amount = round($usage * $rate, 2);
+    }
 
-        // Update Bill preserving Admin Due Date
-        $updateData = [
-            'previous_reading' => $prevReading,
-            'current_reading' => $currReading,
-            'current_reading_date' => now()->toDateString(),
-            'usage_value' => $usage,
-            'amount' => $amount,
-        ];
+    $updateData = [
+        'previous_reading' => $prevReading,
+        'current_reading' => $currReading,
+        'current_reading_date' => now()->toDateString(),
+        'usage_value' => $usage,
+        'amount' => $amount,
+    ];
 
-        if (!$bill->due_date) {
-            $updateData['due_date'] = $dt->copy()->addDays(30)->toDateString();
-        }
+    if (!$bill->due_date) {
+        $updateData['due_date'] = $dt->copy()->addDays(30)->toDateString();
+    }
 
-        $bill->update($updateData);
+    $bill->update($updateData);
 
-        $user = $lot->users->first();
-        if ($user) {
-            updateResidentBehavior($user);
+    $user = $lot?->users?->first() ?? $bill->resident;
+    if ($user) {
+        updateResidentBehavior($user);
 
-            if (!empty($user->contact_number)) {
+        if (!empty($user->contact_number)) {
+            try {
                 $dueDateStr = $bill->due_date ? \Carbon\Carbon::parse($bill->due_date)->format('M d, Y') : $dt->copy()->addDays(30)->format('M d, Y');
                 $amtStr = number_format($amount, 2);
-                $totalDue = round($amount + (float)$bill->previous_balance, 2);
+                $totalDue = round($amount + (float) $bill->previous_balance, 2);
                 $totalStr = number_format($totalDue, 2);
 
                 $msg = "Althesa Subd: Your {$type} bill for {$dt->format('M Y')} is P{$amtStr}";
-                if ((float)$bill->previous_balance > 0) {
+                if ((float) $bill->previous_balance > 0) {
                     $msg .= " (Total due with arrears: P{$totalStr})";
                 }
                 $msg .= ". Due on {$dueDateStr}. Please settle on time to avoid penalties.";
 
                 \App\Helpers\SmsHelper::sendSms($user->contact_number, $msg);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Failed to send utility reading SMS: ' . $e->getMessage());
             }
         }
+    }
 
-        return response()->json([
-            'success' => true,
-            'bill' => [
-                'previous_reading' => $prevReading,
-                'current_reading' => $currReading,
-                'usage' => $usage,
-                'amount' => $amount,
-                'previous_balance' => (float)$bill->previous_balance,
-                'total_due' => round($amount + (float)$bill->previous_balance, 2),
-                'due_date' => $bill->due_date ? \Carbon\Carbon::parse($bill->due_date)->format('M d, Y') : null
-            ]
-        ]);
-    });
-
-    Route::get('/profile', function () {
-        return view('finance.profile');
-    })->name('finance.profile');
-
-    Route::put('/profile/password', function (\Illuminate\Http\Request $request) {
-        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
-            'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => $validator->errors()->first()
-            ], 422);
-        }
-
-        \Illuminate\Support\Facades\Auth::user()->update([
-            'password' => \Illuminate\Support\Facades\Hash::make($request->password),
-            'must_change_password' => false,
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Password updated successfully.'
-        ]);
-    });
-});
+    return response()->json([
+        'success' => true,
+        'bill' => [
+            'id' => $bill->id,
+            'previous_reading' => $prevReading,
+            'current_reading' => $currReading,
+            'usage' => $usage,
+            'amount' => $amount,
+            'previous_balance' => (float) $bill->previous_balance,
+            'total_due' => round($amount + (float) $bill->previous_balance, 2),
+            'due_date' => $bill->due_date ? \Carbon\Carbon::parse($bill->due_date)->format('M d, Y') : null,
+        ],
+    ]);
+})->middleware(['auth', 'role:Admin']);
 
 /* =========================================================================
    PHASE 4 ROUTES

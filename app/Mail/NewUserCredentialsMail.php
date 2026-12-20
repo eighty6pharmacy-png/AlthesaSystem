@@ -46,7 +46,6 @@ class NewUserCredentialsMail extends Mailable
             'Resident' => 'Welcome to the Althesa Subdivision Portal! Your resident account connects you with our community—allowing you to view announcements, manage bills and visitor passes, and stay updated with subdivision services.',
             'Buyer' => 'Welcome to the Althesa Subdivision Buyer Portal! Your account allows you to track your property acquisition, view payment schedules and financing records, and stay connected with our management office.',
             'Security Guard' => 'Welcome to the Althesa Subdivision Security Portal. Your account provides access to gate operations, visitor verification, and community safety logs.',
-            'Finance Officer' => 'Welcome to the Althesa Subdivision Finance Portal. Your account provides access to billing management, payment verification, and financial reporting tools.',
             default => 'Welcome to the Althesa Subdivision Portal! Your account has been set up so you can conveniently access subdivision services, updates, and your personalized dashboard online.',
         };
     }

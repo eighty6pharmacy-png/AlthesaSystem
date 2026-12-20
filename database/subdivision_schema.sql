@@ -48,20 +48,6 @@ CREATE TABLE `admins` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- -----------------------------------------------------
--- Table: finance_officers (Specialized role from users)
--- -----------------------------------------------------
-DROP TABLE IF EXISTS `finance_officers`;
-CREATE TABLE `finance_officers` (
-    `user_id` BIGINT UNSIGNED NOT NULL,
-    `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
-    `updated_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (`user_id`),
-    CONSTRAINT `fk_finance_officers_user`
-        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
-        ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- -----------------------------------------------------
 -- Table: guards (Specialized role from users)
 -- -----------------------------------------------------
 DROP TABLE IF EXISTS `guards`;

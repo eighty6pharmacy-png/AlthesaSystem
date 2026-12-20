@@ -207,10 +207,6 @@
                 <div class="summary-value">{{ $stats['guards'] }}</div>
             </td>
             <td>
-                <div class="summary-label">Finance Team</div>
-                <div class="summary-value">{{ $stats['finance'] }}</div>
-            </td>
-            <td>
                 <div class="summary-label">Buyers</div>
                 <div class="summary-value">{{ $stats['buyers'] }}</div>
             </td>

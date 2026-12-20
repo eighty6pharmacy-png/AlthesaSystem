@@ -293,45 +293,45 @@
             </div>
         </div>
 
-        <!-- Card 3: Recent Payers (Paid) -->
+        <!-- Card 3: Meter Reading Status (Billed vs Not Yet Billed) -->
         @php
-            $recentWaterPayers = getRecentPayers('water', 8);
+            $readingTotal = count($bills);
+            $billedReadingAccounts = collect($bills)->filter(fn($b) => !empty($b['has_reading']))->count();
+            $unbilledReadingAccounts = max(0, $readingTotal - $billedReadingAccounts);
+            $billedReadingPct = $readingTotal > 0 ? round(($billedReadingAccounts / $readingTotal) * 100) : 0;
+            $unbilledReadingPct = $readingTotal > 0 ? max(0, 100 - $billedReadingPct) : 0;
         @endphp
-        <div class="analytic-card" style="display: flex; flex-direction: column;">
+        <div class="analytic-card">
             <div class="card-title">
-                <span>Recent Payers</span>
-                <span class="card-badge" style="background: #ecfdf5; color: #059669;">Latest Paid</span>
+                <span>Meter Reading Status</span>
+                <span class="card-badge">Current Cycle</span>
             </div>
-            @if(empty($recentWaterPayers))
-                <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 16px; color: #94a3b8; text-align: center;">
-                    <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin-bottom: 8px; opacity: 0.7;"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                    <div style="font-size: 13px; font-weight: 700; color: #64748b;">No Recent Payments Yet</div>
-                    <div style="font-size: 11px; margin-top: 2px;">Paid accounts will appear here automatically.</div>
+            <div class="donut-chart-container">
+                <div class="donut-ring-wrap">
+                    <svg viewBox="0 0 42 42" class="donut-svg">
+                        <circle class="donut-segment segment-track" cx="21" cy="21" r="15.915" stroke-dasharray="100 0"></circle>
+                        @if($readingTotal > 0)
+                            <circle class="donut-segment segment-paid" cx="21" cy="21" r="15.915" stroke-dasharray="{{ $billedReadingPct }} {{ 100 - $billedReadingPct }}" stroke-dashoffset="0"></circle>
+                            <circle class="donut-segment segment-unpaid" cx="21" cy="21" r="15.915" stroke-dasharray="{{ $unbilledReadingPct }} {{ 100 - $unbilledReadingPct }}" stroke-dashoffset="-{{ $billedReadingPct }}"></circle>
+                        @endif
+                    </svg>
+                    <div class="donut-center-label">
+                        <div class="donut-center-pct" id="readingDonutPct">{{ $billedReadingPct }}%</div>
+                        <span class="donut-center-sub">Billed</span>
+                        <span class="donut-center-count" id="readingDonutSub">{{ $billedReadingAccounts }} / {{ $readingTotal }}</span>
+                    </div>
                 </div>
-            @else
-                <div style="display: flex; flex-direction: column; gap: 8px; max-height: 290px; overflow-y: auto; padding-right: 4px;">
-                    @foreach($recentWaterPayers as $payer)
-                        @php
-                            $initials = collect(explode(' ', trim($payer['name'])))->filter()->map(fn($w) => strtoupper(substr($w, 0, 1)))->take(2)->implode('');
-                        @endphp
-                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; background: #f8fafc; border: 1px solid #f1f5f9; border-radius: 10px;">
-                            <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-                                <div style="width: 32px; height: 32px; border-radius: 9px; background: #e0f2fe; color: #0284c7; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                    {{ $initials ?: 'R' }}
-                                </div>
-                                <div style="min-width: 0;">
-                                    <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $payer['name'] }}</div>
-                                    <div style="font-size: 11px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ $payer['lot'] }} &bull; {{ $payer['date'] }}</div>
-                                </div>
-                            </div>
-                            <div style="text-align: right; flex-shrink: 0;">
-                                <div style="font-size: 12.5px; font-weight: 800; color: #059669;">₱{{ number_format($payer['amount'], 2) }}</div>
-                                <div style="font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase;">{{ $payer['method'] }}</div>
-                            </div>
-                        </div>
-                    @endforeach
+                <div class="donut-legend" id="readingDonutLegend">
+                    <div class="legend-item">
+                        <span class="legend-label"><span class="dot" style="background: #10b981;"></span> Billed (With Reading)</span>
+                        <span><span class="legend-count">{{ $billedReadingAccounts }} accts</span><strong>{{ $billedReadingPct }}%</strong></span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-label"><span class="dot" style="background: #f59e0b;"></span> Not Billed (No Reading)</span>
+                        <span><span class="legend-count">{{ $unbilledReadingAccounts }} accts</span><strong>{{ $unbilledReadingPct }}%</strong></span>
+                    </div>
                 </div>
-            @endif
+            </div>
         </div>
 
     </div>
@@ -351,6 +351,14 @@
                 <option value="paid">Paid</option>
                 <option value="partially_paid">Partially Paid</option>
                 <option value="unpaid">Unpaid</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <span class="filter-label">Reading Status</span>
+            <select id="readingFilter" class="filter-select">
+                <option value="all">All Readings</option>
+                <option value="billed">Billed (With Reading)</option>
+                <option value="unbilled">Not Billed (No Reading)</option>
             </select>
         </div>
         <div class="filter-group">
@@ -374,9 +382,6 @@
                 <option value="Late">Late</option>
                 <option value="Not available yet">N/A</option>
             </select>
-        </div>
-        <div style="margin-left: auto;">
-            <button class="btn btn-primary" onclick="applyFilters()">Apply Filters</button>
         </div>
     </div>
 
@@ -421,7 +426,7 @@
                     @php
                         $pendingBt = $pendingBtByBillId->get($bill['db_id'] ?? null);
                     @endphp
-                    <tr class="bill-row" style="{{ $pendingBt ? 'background: #fffbeb;' : '' }}" data-resident="{{ strtolower($bill['resident']) }}" data-status="{{ $bill['status'] }}" data-behavior="{{ $bill['payment_behavior'] ?? 'Not available yet' }}" data-block="{{ $bill['block'] }}">
+                    <tr class="bill-row" style="{{ $pendingBt ? 'background: #fffbeb;' : '' }}" data-resident="{{ strtolower($bill['resident']) }}" data-status="{{ $bill['status'] }}" data-reading="{{ !empty($bill['has_reading']) ? 'billed' : 'unbilled' }}" data-behavior="{{ $bill['payment_behavior'] ?? 'Not available yet' }}" data-block="{{ $bill['block'] }}">
                         <td>
                             <div style="font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 <span>{{ $bill['resident'] }}</span>
@@ -481,12 +486,15 @@
                             @endif
                         </td>
                         <td>
-                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <div style="display: flex; gap: 6px; flex-wrap: nowrap; align-items: center;">
+                                @if($bill['status'] !== 'paid' && !empty($bill['db_id']))
+                                    <button type="button" class="btn btn-outline" style="min-width: 68px; height: 30px; padding: 0 10px; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;" onclick="openMeterReadingModal('{{ $bill['db_id'] }}')">{{ !empty($bill['has_reading']) ? 'Edit' : 'Input' }}</button>
+                                @endif
                                 @if($pendingBt)
-                                    <button type="button" class="btn btn-primary" style="padding: 6px 12px; font-size: 11px; font-weight: 800; background: #b45309; border: none; color: #fff; cursor: pointer;" onclick='openAdminBankTransferModal(@json($pendingBt))'>Review</button>
+                                    <button type="button" class="btn btn-primary" style="min-width: 68px; height: 30px; padding: 0 10px; font-size: 11px; font-weight: 800; background: #b45309; border: none; color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;" onclick='openAdminBankTransferModal(@json($pendingBt))'>Review</button>
                                 @endif
                                 <!-- Ensure we pass usage, date logic, and audit log -->
-                                <button class="btn btn-outline" style="padding: 6px 10px; font-size: 11px;" onclick="viewDetail('{{ $bill['db_id'] ?? $bill['id'] }}')">View</button>
+                                <button type="button" class="btn btn-outline" style="min-width: 68px; height: 30px; padding: 0 10px; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;" onclick="viewDetail('{{ $bill['db_id'] ?? $bill['id'] }}')">View</button>
                             </div>
                         </td>
                     </tr>
@@ -2166,6 +2174,7 @@
     function applyFilters() {
         const search = (document.getElementById('billingSearch')?.value || '').toLowerCase();
         const status = document.getElementById('statusFilter')?.value || 'all';
+        const reading = document.getElementById('readingFilter')?.value || 'all';
         const trend = (document.getElementById('behaviorFilter')?.value || document.getElementById('trendFilter')?.value || 'all');
         const block = document.getElementById('blockFilter')?.value || 'all';
         const rows = document.querySelectorAll('.bill-row');
@@ -2173,15 +2182,17 @@
         rows.forEach(row => {
             const res = (row.dataset.resident || '').toLowerCase();
             const s = row.dataset.status || '';
+            const r = row.dataset.reading || 'unbilled';
             const t = row.dataset.behavior || row.dataset.trend || '';
             const b = row.dataset.block || '';
 
             const matchesSearch = res.includes(search);
             const matchesStatus = status === 'all' || s === status;
+            const matchesReading = reading === 'all' || r === reading;
             const matchesTrend = trend === 'all' || t === trend;
             const matchesBlock = block === 'all' || b === block;
 
-            row.classList.toggle('pagination-match', matchesSearch && matchesStatus && matchesTrend && matchesBlock);
+            row.classList.toggle('pagination-match', matchesSearch && matchesStatus && matchesReading && matchesTrend && matchesBlock);
         });
 
         window.waterTablePagination?.resetPage();
@@ -2196,7 +2207,7 @@
             perPage: 15,
         });
 
-        ['billingSearch', 'statusFilter', 'blockFilter', 'behaviorFilter'].forEach(id => {
+        ['billingSearch', 'statusFilter', 'readingFilter', 'blockFilter', 'behaviorFilter'].forEach(id => {
             const el = document.getElementById(id);
             if (el) {
                 el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', applyFilters);
@@ -2330,7 +2341,7 @@
                 });
                 
                 // reattach listeners
-                ['billingSearch', 'statusFilter', 'blockFilter', 'behaviorFilter'].forEach(id => {
+                ['billingSearch', 'statusFilter', 'readingFilter', 'blockFilter', 'behaviorFilter'].forEach(id => {
                     const el = document.getElementById(id);
                     if (el) {
                         el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', applyFilters);
@@ -2439,4 +2450,6 @@
 
     </div>
 </div>
+
+@include('partials.admin-meter-reading-modal', ['utilityType' => 'water'])
 @endsection

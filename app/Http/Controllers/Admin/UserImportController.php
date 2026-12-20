@@ -17,9 +17,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserImportController extends Controller
 {
-    private const ALLOWED_ROLES = ['Resident', 'Security Guard', 'Finance Officer'];
+    private const ALLOWED_ROLES = ['Resident', 'Security Guard'];
 
-    private const STAFF_ROLES = ['Security Guard', 'Finance Officer'];
+    private const STAFF_ROLES = ['Security Guard'];
 
     /**
      * @var array<string, bool>

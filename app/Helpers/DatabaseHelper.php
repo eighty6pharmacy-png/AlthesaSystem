@@ -493,6 +493,12 @@ if (!function_exists('getElectricalBills')) {
                         ->limit(12)
                         ->get() : null;
 
+                    $hasValidReading = $bill && (
+                        (float) $bill->usage_value > 0 ||
+                        ($bill->current_reading !== null && (float) $bill->current_reading > 0 && (float) $bill->current_reading >= (float) ($bill->previous_reading ?? 0))
+                    );
+                    $isBaseline = !$previousBill || (float) ($bill?->previous_reading ?? 0) == 0.0;
+
                     return [
                         'id' => $bill ? $bill->id : 'NEW-' . $resident->id,
                         'db_id' => $bill ? $bill->id : null,
@@ -502,6 +508,8 @@ if (!function_exists('getElectricalBills')) {
                         'lot_number' => $lot ? $lot->lot_number : null,
                         'resident' => $resident->name,
                         'provider_managed' => $lot ? $lot->provider_managed : false,
+                        'has_reading' => $hasValidReading,
+                        'is_baseline' => $isBaseline,
                         'amount' => $effectiveTotalDue,
                         'amount_before_due' => $amountBeforeDue,
                         'amount_after_due' => $amountAfterDue,
@@ -652,6 +660,12 @@ if (!function_exists('getWaterBills')) {
                         ->limit(12)
                         ->get() : null;
 
+                    $hasValidReading = $bill && (
+                        (float) $bill->usage_value > 0 ||
+                        ($bill->current_reading !== null && (float) $bill->current_reading > 0 && (float) $bill->current_reading >= (float) ($bill->previous_reading ?? 0))
+                    );
+                    $isBaseline = !$previousBill || (float) ($bill?->previous_reading ?? 0) == 0.0;
+
                     return [
                         'id' => $bill ? $bill->id : 'NEW-' . $resident->id,
                         'db_id' => $bill ? $bill->id : null,
@@ -660,6 +674,8 @@ if (!function_exists('getWaterBills')) {
                         'block' => $lot ? $lot->block : 'N/A',
                         'lot_number' => $lot ? $lot->lot_number : null,
                         'resident' => $resident->name,
+                        'has_reading' => $hasValidReading,
+                        'is_baseline' => $isBaseline,
                         'amount' => $effectiveTotalDue,
                         'amount_before_due' => $amountBeforeDue,
                         'amount_after_due' => $amountAfterDue,
@@ -1089,8 +1105,6 @@ if (!function_exists('getUsers')) {
                         $meta = $u->lots->map(fn($l) => 'Block ' . $l->block . ', Lot ' . $l->lot_number)->implode(' | ');
                     } elseif ($role === 'Security Guard') {
                         $meta = 'Badge #' . rand(10, 99);
-                    } elseif ($role === 'Finance Officer') {
-                        $meta = 'Chief Accountant';
                     }
                     return [
                         'db_id' => $u->id,
@@ -1121,9 +1135,6 @@ if (!function_exists('getUsers')) {
             // Security Guards
             ['id' => 'USR-2001', 'name' => 'Sgt. Robert Miller', 'role' => 'Security Guard', 'email' => 'robert.guard@althesa.com', 'status' => 'Active', 'joined' => '2023-10-10', 'meta' => 'Badge #042'],
             ['id' => 'USR-2002', 'name' => 'Officer Jane Doe', 'role' => 'Security Guard', 'email' => 'jane.guard@althesa.com', 'status' => 'Active', 'joined' => '2023-12-05', 'meta' => 'Badge #088'],
-            
-            // Finance Officer (Single Lead)
-            ['id' => 'USR-3001', 'name' => 'CPA Michael Tan', 'role' => 'Finance Officer', 'email' => 'michael.finance@althesa.com', 'status' => 'Active', 'joined' => '2023-11-20', 'meta' => 'Chief Accountant'],
             
             ['id' => 'USR-1004', 'name' => 'Elena Gomez', 'role' => 'Resident', 'email' => 'elena@gmail.com', 'status' => 'Archived', 'joined' => '2023-11-12', 'meta' => 'Block 1, Lot 22'],
         ];
@@ -1364,6 +1375,42 @@ if (!function_exists('getOnDutyGuardEmergencyContact')) {
             'guard_id' => null,
             'shift' => null,
         ];
+    }
+}
+
+if (!function_exists('subdivisionLockoutResponse')) {
+    function subdivisionLockoutResponse(string $key, int $maxAttempts, string $reason): ?\Illuminate\Http\JsonResponse
+    {
+        if (!\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($key, $maxAttempts)) {
+            return null;
+        }
+
+        $seconds = \Illuminate\Support\Facades\RateLimiter::availableIn($key);
+        $minutes = max(1, (int) ceil($seconds / 60));
+        $wait = $minutes === 1 ? '1 minute' : $minutes.' minutes';
+
+        return response()->json([
+            'success' => false,
+            'message' => $reason.' Please wait '.$wait.' and try again.',
+            'retry_after_seconds' => $seconds,
+        ], 429);
+    }
+}
+
+if (!function_exists('subdivisionOtpCacheKey')) {
+    function subdivisionOtpCacheKey(string $email): string
+    {
+        return 'otp_'.strtolower(trim($email));
+    }
+}
+
+if (!function_exists('subdivisionOtpMatches')) {
+    function subdivisionOtpMatches(string $email, string $otp): bool
+    {
+        $cached = \Illuminate\Support\Facades\Cache::get(subdivisionOtpCacheKey($email));
+        $given = hash('sha256', trim($otp));
+
+        return is_string($cached) && strlen($cached) === strlen($given) && hash_equals($cached, $given);
     }
 }
 

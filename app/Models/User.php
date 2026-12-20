@@ -133,9 +133,6 @@ class User extends Authenticatable
         if ($this->hasRole('Security Guard')) {
             return '/guard/dashboard';
         }
-        if ($this->hasRole('Finance Officer')) {
-            return '/finance/dashboard';
-        }
         if ($this->hasRole('Buyer')) {
             return '/buyer/dashboard';
         }
@@ -180,11 +177,11 @@ class User extends Authenticatable
         }
 
         if ($current === 'Buyer' && $newRole !== 'Resident' && $this->buyerProfileHasDependents()) {
-            return 'This person is a buyer with a reservation or financing record. Keep the buyer role or convert them to a resident. Do not change them into a guard, admin, or finance officer.';
+            return 'This person is a buyer with a reservation or financing record. Keep the buyer role or convert them to a resident. Do not change them into a guard or admin.';
         }
 
         if ($current === 'Resident' && $this->residentProfileHasDependents()) {
-            return 'This person is a resident with a lot, a bill, or an incident. Keep the resident role. Do not change them into a guard, admin, buyer, or finance officer.';
+            return 'This person is a resident with a lot, a bill, or an incident. Keep the resident role. Do not change them into a guard, admin, or buyer.';
         }
 
         return null;

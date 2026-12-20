@@ -9,7 +9,7 @@
     <div class="bill-header">
         <div class="bill-title">
             <h1>Identity & Access Management</h1>
-            <p>Control system access for Residents, Security Personnel, and Finance Officers.</p>
+            <p>Control system access for Residents and Security Personnel.</p>
         </div>
         <div class="bill-actions" style="display: flex; gap: 8px;">
             <button type="button" class="btn btn-outline" style="background: #fff; border-color: #0284c7; color: #0284c7; font-weight: 700; display: inline-flex; align-items: center;" onclick="openReportModal()">
@@ -41,10 +41,6 @@
             <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Security Staff</div>
             <div id="statSecurity" style="font-size: 28px; font-weight: 800; color: #0f172a; margin-top: 4px;">{{ collect($users)->where('role', 'Security Guard')->count() }}</div>
         </div>
-        <div style="background: #fff; padding: 20px; border-radius: 16px; border: 1px solid var(--bill-border); border-left: 4px solid #f59e0b;">
-            <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Finance Team</div>
-            <div id="statFinance" style="font-size: 28px; font-weight: 800; color: #0f172a; margin-top: 4px;">{{ collect($users)->where('role', 'Finance Officer')->count() }}</div>
-        </div>
         <div style="background: #fff; padding: 20px; border-radius: 16px; border: 1px solid var(--bill-border); border-left: 4px solid #ec4899;">
             <div style="font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase;">Buyers</div>
             <div id="statBuyers" style="font-size: 28px; font-weight: 800; color: #0f172a; margin-top: 4px;">{{ collect($users)->where('role', 'Buyer')->count() }}</div>
@@ -63,7 +59,6 @@
                 <option value="all">All Roles</option>
                 <option value="Resident">Residents</option>
                 <option value="Security Guard">Security Guard</option>
-                <option value="Finance Officer">Finance Officer</option>
                 <option value="Admin">Admin</option>
                 <option value="Buyer">Buyer</option>
             </select>
@@ -216,7 +211,6 @@
                         <option value="all">All Roles</option>
                         <option value="Resident">Residents Only</option>
                         <option value="Security Guard">Security Staff Only</option>
-                        <option value="Finance Officer">Finance Team Only</option>
                         <option value="Admin">Administrators Only</option>
                         <option value="Buyer">Buyers Only</option>
                     </select>
@@ -284,7 +278,6 @@
                 <select id="newRole" class="filter-select" required style="width: 100%; margin-top: 6px; padding: 12px; border-radius: 12px;" onchange="updateRoleFields()">
                     <option value="Resident">Resident (Homeowner Portal)</option>
                     <option value="Security Guard">Security Guard (Gate Operations)</option>
-                    <option value="Finance Officer">Finance Officer (Billing/Payments)</option>
                 </select>
             </div>
 
@@ -576,7 +569,7 @@
         <div class="modal-header" style="padding: 0; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start;">
             <div>
                 <h2 style="font-size: 24px; font-weight: 800; color: #0f172a; margin: 0;">Import Users from CSV</h2>
-                <p style="font-size: 13px; font-weight: 400; color: #64748b; margin-top: 4px;">Upload a CSV to create or update residents, security guards, and finance officers. The same <strong>email</strong> updates that account.</p>
+                <p style="font-size: 13px; font-weight: 400; color: #64748b; margin-top: 4px;">Upload a CSV to create or update residents and security guards. The same <strong>email</strong> updates that account.</p>
             </div>
             <button class="ann-btn-icon" onclick="closeImportModal()" style="background: none; border: none; cursor: pointer; color: #64748b;">
                 <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg>
@@ -589,7 +582,7 @@
                 <div style="font-weight: 700; color: #334155; margin-bottom: 6px;">Required columns</div>
                 <code style="font-size: 11px;">first_name, middle_name, last_name, email, contact_number, role, block, lot</code>
                 <div style="margin-top: 8px;"><strong>Residents:</strong> include <code>block</code> and <code>lot</code>. <code>middle_name</code> is mandatory (initial or name).</div>
-                <div><strong>Staff:</strong> <code>Security Guard</code> or <code>Finance Officer</code>. Leave block and lot blank.</div>
+                <div><strong>Staff:</strong> <code>Security Guard</code>. Leave block and lot blank.</div>
                 <div><strong>Buyers</strong> are added from the buyer master list, not this file.</div>
                 <a href="/admin/users/import/template" class="btn btn-outline" style="margin-top: 12px; width: 100%; justify-content: center; padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 700; text-decoration: none;">Download CSV template</a>
             </div>
