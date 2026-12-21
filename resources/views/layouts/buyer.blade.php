@@ -90,23 +90,19 @@
     <!-- Main Content -->
     <div class="admin-main">
         <header class="topbar">
-            <div style="display: flex; align-items: center; gap: 12px;">
-                <button class="hamburger-btn" onclick="toggleSidebar()">
+            <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
+                <button class="hamburger-btn" onclick="toggleSidebar()" style="flex-shrink: 0;">
                     <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
-                <div class="topbar-title">@yield('title', 'Welcome')</div>
+                <div class="topbar-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">@yield('title', 'Welcome')</div>
             </div>
-            <div class="topbar-actions" style="display: flex; align-items: center; gap: 16px;">
+            <div class="topbar-actions" style="display: flex; align-items: center; gap: 16px; flex-shrink: 0;">
                 @php
-                    $isResidentUser = \Illuminate\Support\Facades\Auth::user()?->hasRole('Resident');
-                    $buyerUser = \Illuminate\Support\Facades\Auth::user()?->buyerMasterList;
-                    $userLot = $selectedLot ?? ($isResidentUser ? null : $buyerUser?->lot);
+                    $userLot = $selectedLot ?? null;
                 @endphp
                 <div id="resLotBadge" style="background: var(--res-primary-soft); color: var(--res-primary); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700;">
                     @if($userLot)
                         Block {{ $userLot->block }} Lot {{ $userLot->lot_number }}
-                    @elseif(!$isResidentUser && $buyerUser && ($buyerUser->block_no || $buyerUser->lot_no))
-                        Block {{ $buyerUser->block_no ?? '—' }} Lot {{ $buyerUser->lot_no ?? '—' }}
                     @else
                         No Assigned Lot
                     @endif

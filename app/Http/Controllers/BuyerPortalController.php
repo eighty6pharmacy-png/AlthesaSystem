@@ -20,10 +20,10 @@ class BuyerPortalController extends Controller
         }
 
         ['lots' => $lots, 'selectedLot' => $selectedLot] = $this->resolveBuyerLots($buyer, $request);
-        $hasNoOwnedLot = $user->hasRole('Resident') && !$selectedLot;
+        $hasNoLot = !$selectedLot;
 
-        $downpayments = $hasNoOwnedLot ? collect() : $this->downpaymentsForBuyer($buyer, 'dashboard', $selectedLot?->id);
-        $financing = $hasNoOwnedLot ? null : $this->financingForBuyer($buyer, $selectedLot?->id, $lots->count());
+        $downpayments = $hasNoLot ? collect() : $this->downpaymentsForBuyer($buyer, 'dashboard', $selectedLot?->id);
+        $financing = $hasNoLot ? null : $this->financingForBuyer($buyer, $selectedLot?->id, $lots->count());
 
         $calendarEvents = $this->buildPaymentCalendarEvents($downpayments, $financing, $selectedLot?->id);
 
@@ -39,7 +39,7 @@ class BuyerPortalController extends Controller
             ? \Carbon\Carbon::parse($nextDueDp->due_date)->format('M d, Y')
             : ($dpTotal > 0 && $dpBalance <= 0 ? 'Fully Paid' : 'N/A');
 
-        if ($hasNoOwnedLot) {
+        if ($hasNoLot) {
             $reservationPaid = 0.0;
         } else {
             $reservationQuery = $buyer->reservations()
@@ -53,9 +53,9 @@ class BuyerPortalController extends Controller
         $finPaid = $financing ? (float) ($financing->amount_paid ?? 0) : 0.0;
         $finBalance = $financing ? (float) ($financing->balance ?? 0) : 0.0;
         $totalPaidToDate = $reservationPaid + $dpPaid + $finPaid;
-        $tcp = $hasNoOwnedLot
+        $tcp = $hasNoLot
             ? 0.0
-            : (float) ($financing?->contract_price ?? $selectedLot?->contract_price ?? $buyer->lot?->contract_price ?? ($totalPaidToDate + $dpBalance + $finBalance));
+            : (float) ($financing?->contract_price ?? $selectedLot?->contract_price ?? ($totalPaidToDate + $dpBalance + $finBalance));
 
         return view('buyer.dashboard', compact(
             'buyer',
@@ -86,10 +86,10 @@ class BuyerPortalController extends Controller
         }
 
         ['lots' => $lots, 'selectedLot' => $selectedLot] = $this->resolveBuyerLots($buyer, $request);
-        $hasNoOwnedLot = $user->hasRole('Resident') && !$selectedLot;
+        $hasNoLot = !$selectedLot;
 
-        $downpayments = $hasNoOwnedLot ? collect() : $this->downpaymentsForBuyer($buyer, 'payments', $selectedLot?->id);
-        $financing = $hasNoOwnedLot ? null : $this->financingForBuyer($buyer, $selectedLot?->id, $lots->count());
+        $downpayments = $hasNoLot ? collect() : $this->downpaymentsForBuyer($buyer, 'payments', $selectedLot?->id);
+        $financing = $hasNoLot ? null : $this->financingForBuyer($buyer, $selectedLot?->id, $lots->count());
 
         $finHistories = collect();
         if ($financing) {
@@ -115,9 +115,9 @@ class BuyerPortalController extends Controller
         }
 
         ['lots' => $lots, 'selectedLot' => $selectedLot] = $this->resolveBuyerLots($buyer, $request);
-        $hasNoOwnedLot = $user->hasRole('Resident') && !$selectedLot;
+        $hasNoLot = !$selectedLot;
 
-        $downpayments = $hasNoOwnedLot ? collect() : $this->downpaymentsForBuyer($buyer, 'history', $selectedLot?->id);
+        $downpayments = $hasNoLot ? collect() : $this->downpaymentsForBuyer($buyer, 'history', $selectedLot?->id);
 
         $dpHistories = \Illuminate\Support\Facades\DB::table('payments')
             ->whereIn('downpayment_id', $downpayments->pluck('id'))
@@ -146,6 +146,22 @@ class BuyerPortalController extends Controller
         $dpHistories = $dpHistories->sortByDesc('payment_date')->values();
 
         return view('buyer.dp_history', compact('buyer', 'lots', 'selectedLot', 'dpHistories'));
+    }
+
+    public function profile(Request $request)
+    {
+        $user = Auth::user();
+        if ($user?->hasRole('Resident')) {
+            return redirect('/resident/profile');
+        }
+
+        $buyer = $user?->buyerMasterList;
+        $selectedLot = null;
+        if ($buyer) {
+            ['selectedLot' => $selectedLot] = $this->resolveBuyerLots($buyer, $request);
+        }
+
+        return view('buyer.profile', compact('selectedLot'));
     }
 
     public function payDownpayment(Request $request)
@@ -267,14 +283,17 @@ class BuyerPortalController extends Controller
             ->filter();
 
         $financingLots = FinancingRecord::where('buyer_id', $buyer->id)
+            ->withActiveDownpayment()
             ->with('lot')
             ->get()
             ->pluck('lot')
             ->filter();
 
+        $ownedLots = $user ? $user->lots()->get() : collect();
+
         $lots = $reservationLots
             ->merge($financingLots)
-            ->when($buyer->lot, fn ($col) => $col->push($buyer->lot))
+            ->merge($ownedLots)
             ->unique('id')
             ->sortBy([
                 fn ($a, $b) => strnatcasecmp((string) $a->block, (string) $b->block),
@@ -320,7 +339,7 @@ class BuyerPortalController extends Controller
 
     private function financingForBuyer(BuyerMasterList $buyer, ?int $lotId, int $lotCount): ?FinancingRecord
     {
-        $query = FinancingRecord::where('buyer_id', $buyer->id);
+        $query = FinancingRecord::where('buyer_id', $buyer->id)->withActiveDownpayment();
 
         if ($lotId !== null) {
             $matched = (clone $query)->where('lot_id', $lotId)->first();

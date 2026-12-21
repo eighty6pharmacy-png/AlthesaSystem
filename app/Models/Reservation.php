@@ -119,6 +119,16 @@ class Reservation extends Model
                     }
                 }
 
+                $buyer = $res->buyerMasterList;
+                if ($buyer && (string) $buyer->lot_id === (string) $res->lot_id && ! $res->downpayments()->exists()) {
+                    $nextLotId = $buyer->reservations()
+                        ->whereKeyNot($res->id)
+                        ->whereIn('status', \App\Enums\ReservationStatus::activeValues())
+                        ->value('lot_id');
+                    $buyer->lot_id = $nextLotId;
+                    $buyer->save();
+                }
+
                 $count++;
             }
 

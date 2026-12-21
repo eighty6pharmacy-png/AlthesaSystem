@@ -2281,12 +2281,24 @@ Route::prefix('admin')->middleware(['auth', 'role:Admin'])->group(function () {
     });
 
     Route::post('/reservation-fee/cancel', function (\Illuminate\Http\Request $request) {
-        $res = \App\Models\Reservation::whereKey($request->input('id'))->first();
+        $res = \App\Models\Reservation::with(['lot', 'buyerMasterList', 'downpayments'])->whereKey($request->input('id'))->first();
         if ($res) {
-            $res->update(['status' => \App\Enums\ReservationStatus::Cancelled->value]);
-            if ($res->lot) {
-                $res->lot->update(['status' => \App\Enums\LotStatus::Available->value]);
-            }
+            \Illuminate\Support\Facades\DB::transaction(function () use ($res) {
+                $res->update(['status' => \App\Enums\ReservationStatus::Cancelled->value]);
+                if ($res->lot) {
+                    $res->lot->update(['status' => \App\Enums\LotStatus::Available->value]);
+                }
+
+                $buyer = $res->buyerMasterList;
+                if ($buyer && (string) $buyer->lot_id === (string) $res->lot_id && $res->downpayments->isEmpty()) {
+                    $nextLotId = $buyer->reservations()
+                        ->whereKeyNot($res->id)
+                        ->whereIn('status', \App\Enums\ReservationStatus::activeValues())
+                        ->value('lot_id');
+                    $buyer->lot_id = $nextLotId;
+                    $buyer->save();
+                }
+            });
             return response()->json(['success' => true]);
         }
         return response()->json(['success' => false], 404);
@@ -3380,12 +3392,7 @@ Route::prefix('buyer')->middleware(['auth', 'role:Buyer|Resident', 'sync_paymong
     Route::post('/api/downpayment/pay', [\App\Http\Controllers\BuyerPortalController::class, 'payDownpayment']);
     Route::post('/api/downpayment/bank-transfer', [\App\Http\Controllers\BankTransferReceiptController::class, 'submitDownpaymentReceipt']);
     Route::post('/api/financing/pay', [\App\Http\Controllers\BuyerPortalController::class, 'payFinancing']);
-    Route::get('/profile', function () {
-        if (\Illuminate\Support\Facades\Auth::user()?->hasRole('Resident')) {
-            return redirect('/resident/profile');
-        }
-        return view('buyer.profile');
-    })->name('buyer.profile');
+    Route::get('/profile', [\App\Http\Controllers\BuyerPortalController::class, 'profile'])->name('buyer.profile');
     Route::put('/profile/password', function (\Illuminate\Http\Request $request) {
         if (\Illuminate\Support\Facades\Auth::user()?->hasRole('Resident')) {
             return response()->json([

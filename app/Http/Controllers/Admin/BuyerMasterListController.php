@@ -478,6 +478,7 @@ class BuyerMasterListController extends Controller
 
         $user->email = $email;
         $user->password = bcrypt($password);
+        $user->must_change_password = true;
         $user->contact_number = $user->contact_number ?: $buyer->contact_number;
         $user->status = 'Active';
         $user->joined_at = $user->joined_at ?: now();

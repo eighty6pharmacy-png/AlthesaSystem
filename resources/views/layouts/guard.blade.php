@@ -65,20 +65,20 @@
     <!-- Main Content -->
     <div class="admin-main">
         <header class="topbar">
-            <div style="display: flex; align-items: center; gap: 12px;">
-                <button class="hamburger-btn" onclick="toggleSidebar()">
+            <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1;">
+                <button class="hamburger-btn" onclick="toggleSidebar()" style="flex-shrink: 0;">
                     <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
-                <div class="topbar-title">@yield('title', 'Security Station')</div>
+                <div class="topbar-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">@yield('title', 'Security Station')</div>
             </div>
-            <div class="topbar-actions" style="display: flex; align-items: center; gap: 12px;">
-                <div style="background: #fee2e2; color: #991b1b; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px;">
-                    <span style="display: inline-block; width: 6px; height: 6px; background: #ef4444; border-radius: 50%; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3);"></span>
-                    Station: Main Gate
+            <div class="topbar-actions" style="display: flex; align-items: center; gap: 12px; flex-shrink: 0;">
+                <div class="guard-station-badge" style="background: #fee2e2; color: #991b1b; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; white-space: nowrap;">
+                    <span style="display: inline-block; width: 6px; height: 6px; background: #ef4444; border-radius: 50%; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3); flex-shrink: 0;"></span>
+                    <span class="guard-station-prefix">Station:&nbsp;</span>Main Gate
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <div style="font-size: 13px; font-weight: 700; color: #1e293b;">{{ auth()->user()->name ?? 'Security Guard' }}</div>
-                    <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--guard-primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800;">
+                <div class="guard-user-info" style="display: flex; align-items: center; gap: 8px;">
+                    <div class="guard-user-name" style="font-size: 13px; font-weight: 700; color: #1e293b;">{{ auth()->user()->name ?? 'Security Guard' }}</div>
+                    <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--guard-primary); color: white; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; flex-shrink: 0;">
                         {{ strtoupper(substr(auth()->user()->name ?? 'SG', 0, 2)) }}
                     </div>
                 </div>

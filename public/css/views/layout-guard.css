@@ -1,7 +1,47 @@
 :root {
-            --guard-primary: #1e3a8a; /* Blue 900 */
-            --guard-primary-soft: #eff6ff; /* Blue 50 */
-            --guard-accent: #3b82f6; /* Blue 500 */
-        }
-        .sidebar-logo p { color: var(--guard-accent); font-weight: 700; }
-        .nav-item.active { background: var(--guard-primary-soft); color: var(--guard-primary); border-left: 4px solid var(--guard-primary); }
+    --guard-primary: #1e3a8a; /* Blue 900 */
+    --guard-primary-soft: #eff6ff; /* Blue 50 */
+    --guard-accent: #3b82f6; /* Blue 500 */
+}
+
+.sidebar-logo p {
+    color: var(--guard-accent);
+    font-weight: 700;
+}
+
+.nav-item.active {
+    background: var(--guard-primary-soft);
+    color: var(--guard-primary);
+    border-left: 4px solid var(--guard-primary);
+}
+
+@media (max-width: 1024px) {
+    .topbar-actions {
+        gap: 10px !important;
+    }
+
+    .content-body {
+        padding: 20px 16px !important;
+    }
+}
+
+@media (max-width: 640px) {
+    .guard-user-name {
+        display: none;
+    }
+
+    .guard-station-badge {
+        font-size: 11px !important;
+        padding: 4px 9px !important;
+    }
+
+    .guard-station-prefix {
+        display: none;
+    }
+}
+
+@media (max-width: 400px) {
+    .guard-station-badge {
+        display: none !important;
+    }
+}

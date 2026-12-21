@@ -49,9 +49,8 @@
         <div class="bill-title">
             <h1>Welcome, {{ $buyer->first_name }}</h1>
             @php
-                $isResidentViewer = \Illuminate\Support\Facades\Auth::user()?->hasRole('Resident');
-                $headerBlock = $selectedLot?->block ?? ($isResidentViewer ? null : $buyer->block_no);
-                $headerLot = $selectedLot?->lot_number ?? ($isResidentViewer ? null : $buyer->lot_no);
+                $headerBlock = $selectedLot?->block;
+                $headerLot = $selectedLot?->lot_number;
             @endphp
             <p>{{ ($headerBlock || $headerLot) ? ('Block ' . ($headerBlock ?? '—') . ', Lot ' . ($headerLot ?? '—')) : 'No Assigned Lot' }} • {{ $financing?->financing_method ?? 'Downpayment & Financing' }}</p>
         </div>
